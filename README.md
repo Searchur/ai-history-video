@@ -19,9 +19,10 @@
   - 所有渲染视频自动在文件名末尾追加 `YYYYMMDD_HHMMSS`（精确到分秒，如 `output/ai_history_test_720p30_20261220_200512.mp4`），并内置同名序号防覆盖保护，新生成视频永不覆盖旧文件。
   - 所有封面页（`cover` 与 `assemble`）统一输出到 `output/` 目录（如 `output/cover_landscape_4k_20261220_200512.jpg`）。
   - `output/` 及常见视频后缀（`*.mp4 / *.mkv / *.mov / *.webm` 等）均已写入 `.gitignore`，输出不进入 Git 同步。
-- **全领域时间轴 + 6 段居中 AI 破局小动画**
+- **全领域时间轴 + 6 段动漫角色居中破局动画（1.2× 紧凑节奏）**
   - 覆盖对话、博弈、生命科学（AlphaFold 2 / AlphaGenome 登《自然》）、具身机器人（宇树进厂与春晚武术 / Gemini Robotics / Atlas）、视频与世界模型、长程编程智能体（Claude Code / Opus 4.6 12 小时任务）、万亿开源集群（DeepSeek-V4 / Qwen3.8-2.4T / Kimi K3）、定量物理（BootLoops）与千禧数学难题；并将「借过一下。」手稿墙提前至 Navier–Stokes 破冰后的 722 篇手稿井喷节点。
-  - 在 6 个里程碑节点居中切入专属 3.5–4 秒剧情小动画（ChatGPT 白龙娘、DeepSeek 鲸鱼娘、Gemini 异色瞳猫娘 ×2、ChatGPT Navier–Stokes 驯服湍流、Claude 大小姐黎曼猜想），支持在 `assets/characters/` 即插即用放入 B 站《大 AI 和小 AI 们》角色立绘 PNG（详见 [`assets/characters/README.md`](assets/characters/README.md)），亦自带原生 4K 矢量粒子演出保底。
+  - 在 6 个里程碑节点居中切入专属动漫角色剧情过场动画（ChatGPT 白龙娘、DeepSeek 鲸鱼娘、Gemini 四角星猫娘 ×2、ChatGPT Navier–Stokes 驯服湍流、Claude 橘发大小姐黎曼猜想），全片按 `1.2×` 紧凑节奏编排（约 5 分钟）。
+  - `assets/characters/` 已内置 8 张高分辨率透明通道动漫立绘，提取自开源项目 [`lmy414/ai-chan-sheets`](https://github.com/lmy414/ai-chan-sheets) 的 **CC BY-NC-SA 4.0** 设定图，角色原设署名 **ZipZipPipe（胖次狐）**，详见 [`assets/characters/README.md`](assets/characters/README.md)。
 - **自由搭配任意背景音乐**
   - 默认输出纯净无声 MP4，方便直接导入剪映、Premiere、DaVinci Resolve 自由配乐。
   - 也可通过 `--audio path/to/music.mp3` 一键混入本地音频，自动循环/裁切、结尾 3 秒淡出、`-14 LUFS` 响度标准化，并以符合 B 站规范的 **AAC 立体声 48 kHz（正式版 320 kbps / 测试版 192 kbps）** 封装。

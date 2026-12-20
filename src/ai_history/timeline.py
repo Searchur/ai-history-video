@@ -11,9 +11,11 @@ from scipy.interpolate import PchipInterpolator
 from .config import IMG_DIR
 from .data_loader import GRID, STORY_END, STORY_END_DATE, build_curve, date_to_year
 
-# Independent documentary pacing constants (decoupled from any external audio beat grid)
-PACING_UNIT = 0.96
-PHOTO_SPAN = 8.5
+# Independent documentary pacing constants (1.2x brisk documentary tempo; decoupled from external audio)
+PACE_SPEED = 1.2
+_S = 1.0 / PACE_SPEED
+PACING_UNIT = round(0.96 * _S, 4)
+PHOTO_SPAN = round(8.5 * _S, 3)
 
 
 def B(at: float, year: float, label: str, title: str, desc: str, **kw) -> dict:
@@ -140,7 +142,14 @@ _PRE_BEATS = [
       card=True, image="press/theatre_opera_spatial.jpg", story="两位评委事后表示，当时不知道 Midjourney 是 AI", cat="生成"),
 ]
 
-STOP = (194.582, 198.437)  # dramatic pause before ChatGPT
+STOP = (round(194.582 * _S, 3), round(198.437 * _S, 3))  # dramatic pause before ChatGPT
+
+# Scale all pre-ChatGPT keys and beats cleanly by PACE_SPEED (1.2x)
+_PRE_KEYS = [(round(_tk * _S, 3), _yk) for _tk, _yk in _PRE_KEYS]
+for _pb in _PRE_BEATS:
+    _pb["at"] = round(_pb["at"] * _S, 3)
+    if _pb.get("lead_fixed"):
+        _pb["lead_fixed"] = round(_pb["lead_fixed"] * _S, 3)
 
 # =============================================================================
 # PART 2: Acceleration Era (2022.11 – 2026.12)
@@ -411,16 +420,16 @@ for _idx, (_step, _yr, _lbl, _title, _desc, _kw, _cs) in enumerate(_POST_SPECS):
     _kw = dict(_kw)
     _trigger_wall = bool(_kw.pop("_trigger_wall", False))
     if _idx > 0:
-        _t = round(_t + _step, 3)
+        _t = round(_t + _step * _S, 3)
     KEYS.append((_t, _yr))
     BEATS.append(B(_t, _yr, _lbl, _title, _desc, **_kw))
 
     if _cs is not None:
-        _cdur = float(_cs["dur"])
+        _cdur = float(_cs["dur"]) * _S
         CUTSCENES.append(
             dict(
-                t0=round(_t + 0.18, 3),
-                t1=round(_t + _cdur - 0.12, 3),
+                t0=round(_t + 0.18 * _S, 3),
+                t1=round(_t + _cdur - 0.12 * _S, 3),
                 kind=_cs["kind"],
                 badge=_cs["badge"],
                 title=_cs["title"],
@@ -431,19 +440,19 @@ for _idx, (_step, _yr, _lbl, _title, _desc, _kw, _cs) in enumerate(_POST_SPECS):
         KEYS.append((_t, round(_yr + 0.004, 6)))
     elif _trigger_wall:
         # Place the iconic manuscript wall + "借过一下。" RIGHT HERE at 722 papers!
-        WALL = (round(_t + 0.55, 3), round(_t + 2.05, 3))
-        EXCUSE = (round(_t + 2.05, 3), round(_t + 4.05, 3))
-        _t = round(_t + 4.15, 3)
+        WALL = (round(_t + 0.55 * _S, 3), round(_t + 2.05 * _S, 3))
+        EXCUSE = (round(_t + 2.05 * _S, 3), round(_t + 4.05 * _S, 3))
+        _t = round(_t + 4.15 * _S, 3)
         KEYS.append((_t, round(_yr + 0.006, 6)))
     else:
         # Subtle dwell knot so Pchip curve eases smoothly past each milestone
-        _t_dwell = round(_t + 1.45, 3)
+        _t_dwell = round(_t + 1.45 * _S, 3)
         KEYS.append((_t_dwell, round(_yr + 0.003, 6)))
 
-_end_tail = round(_t + 3.2, 3)
-OVERVIEW = (round(_end_tail + 0.4, 3), round(_end_tail + 2.35, 3))
+_end_tail = round(_t + 3.2 * _S, 3)
+OVERVIEW = (round(_end_tail + 0.4 * _S, 3), round(_end_tail + 2.35 * _S, 3))
 KEYS.append((_end_tail, STORY_END))
-KEYS.append((round(OVERVIEW[1] + 35.0, 3), STORY_END + 1e-4))
+KEYS.append((round(OVERVIEW[1] + 35.0 * _S, 3), STORY_END + 1e-4))
 
 # Ensure strict monotonicity on KEYS (time & year) for PchipInterpolator
 for _k_i in range(1, len(KEYS)):
@@ -469,8 +478,8 @@ def has_img(name: str | None) -> bool:
 
 INJECT = PACING_UNIT
 for _i, _b in enumerate(BEATS):
-    gap_prev = _b["at"] - BEATS[_i - 1]["at"] if _i else 8.0
-    lead = _b.get("lead_fixed") or max(2.0, min(5.5, 0.55 * gap_prev))
+    gap_prev = _b["at"] - BEATS[_i - 1]["at"] if _i else 8.0 * _S
+    lead = _b.get("lead_fixed") or max(2.0 * _S, min(5.5 * _S, 0.55 * gap_prev))
     _b["lead"] = round(max(lead, 1.5 * PACING_UNIT), 3)
     _b["open"] = round(_b["at"] - _b["lead"], 3)
 
@@ -497,31 +506,31 @@ CLOSING = [
 CLOSING_T0 = round(OVERVIEW[1] + 1.8 * PACING_UNIT, 3)
 CLOSING_TS = [round(CLOSING_T0 + 1.95 * PACING_UNIT * k, 3) for k in range(len(CLOSING))]
 QUESTION_T = round(CLOSING_TS[-1] + 2.0 * PACING_UNIT, 3)
-FADE = (round(QUESTION_T + 3.4, 3), round(QUESTION_T + 4.6, 3))
+FADE = (round(QUESTION_T + 3.4 * _S, 3), round(QUESTION_T + 4.6 * _S, 3))
 DURATION = round(FADE[1], 2)
 
 for _b in BEATS:
     if _b["open"] < STOP[1] and _b["at"] >= STOP[1]:
-        _b["open"], _b["lead"] = STOP[1] - 0.25, _b["at"] - (STOP[1] - 0.25)
+        _b["open"], _b["lead"] = round(STOP[1] - 0.25 * _S, 3), round(_b["at"] - (STOP[1] - 0.25 * _S), 3)
     # Prevent a beat's info panel from opening while a previous cutscene or EXCUSE wall is still playing
     for _cs in CUTSCENES:
-        if _b["at"] > _cs["t1"] and _b["open"] < _cs["t1"] - 0.1:
-            _b["open"] = round(_cs["t1"] - 0.05, 3)
-            _b["lead"] = round(max(0.8, _b["at"] - _b["open"]), 3)
-    if _b["at"] > EXCUSE[1] and _b["open"] < EXCUSE[1] - 0.1:
-        _b["open"] = round(EXCUSE[1] - 0.05, 3)
-        _b["lead"] = round(max(0.8, _b["at"] - _b["open"]), 3)
+        if _b["at"] > _cs["t1"] and _b["open"] < _cs["t1"] - 0.1 * _S:
+            _b["open"] = round(_cs["t1"] - 0.05 * _S, 3)
+            _b["lead"] = round(max(0.8 * _S, _b["at"] - _b["open"]), 3)
+    if _b["at"] > EXCUSE[1] and _b["open"] < EXCUSE[1] - 0.1 * _S:
+        _b["open"] = round(EXCUSE[1] - 0.05 * _S, 3)
+        _b["lead"] = round(max(0.8 * _S, _b["at"] - _b["open"]), 3)
 
 for _i, _b in enumerate(BEATS):
-    _b["close"] = BEATS[_i + 1]["open"] if _i + 1 < len(BEATS) else round(OVERVIEW[0] - 0.3, 3)
-    if _i + 1 < len(BEATS) and BEATS[_i + 1]["open"] >= STOP[1] - 0.3 and _b["at"] < STOP[0]:
+    _b["close"] = BEATS[_i + 1]["open"] if _i + 1 < len(BEATS) else round(OVERVIEW[0] - 0.3 * _S, 3)
+    if _i + 1 < len(BEATS) and BEATS[_i + 1]["open"] >= STOP[1] - 0.3 * _S and _b["at"] < STOP[0]:
         _b["close"] = min(_b["close"], STOP[0])
     # Close current beat cleanly right as its cutscene or WALL triggers
     for _cs in CUTSCENES:
-        if _b["at"] <= _cs["t0"] and _b["close"] > _cs["t0"] + 0.15:
-            _b["close"] = round(_cs["t0"] + 0.1, 3)
-    if _b["at"] <= WALL[0] and _b["close"] > WALL[0] + 0.1:
-        _b["close"] = round(WALL[0] + 0.05, 3)
+        if _b["at"] <= _cs["t0"] and _b["close"] > _cs["t0"] + 0.15 * _S:
+            _b["close"] = round(_cs["t0"] + 0.1 * _S, 3)
+    if _b["at"] <= WALL[0] and _b["close"] > WALL[0] + 0.1 * _S:
+        _b["close"] = round(WALL[0] + 0.05 * _S, 3)
 
 
 # Smaller breakthroughs popping into the side feed (multi-domain audited against data/milestones.csv)
@@ -657,8 +666,8 @@ FLASH = [
     ("1989-12-01", "LeNet 读邮编", "卷积网络识别手写数字", "论文"),
 ]
 
-FL_LIFE = 3.0
-FL_LIFE_FAST = 2.2
+FL_LIFE = round(3.0 * _S, 3)
+FL_LIFE_FAST = round(2.2 * _S, 3)
 CD_FROM = 2017.45
 
 TFs = (2017.45, "Transformer")

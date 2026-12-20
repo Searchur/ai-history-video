@@ -20,7 +20,12 @@
 
 不需要懂技术。把人工智能从 1943 年至今的历史画成一条会发光的 4K 曲线：每次重大突破曲线向上跃升，两次 AI 寒冬曲线回落；越往后突破越密集，时间刻度从「年」变成「月」，再变成「日」。
 
-视频涵盖人工神经元、图灵测试、达特茅斯会议、感知机、反向传播、深蓝、卷积网络、ImageNet、AlexNet、AlphaGo、Transformer、AlphaFold 2、ChatGPT、推理模型、智能体与前沿形式化数学突破等关键里程碑，并持续随 `data/milestones.csv` 更新扩展。
+视频涵盖人工神经元、图灵测试、达特茅斯会议、感知机、反向传播、深蓝、卷积网络、ImageNet、AlexNet、AlphaGo、Transformer、AlphaFold 2、ChatGPT、DeepSeek-R1、AlphaGenome 生命科学、具身机器人、万亿开源集群、定量物理与千禧数学难题等跨领域里程碑，并持续随 `data/milestones.csv` 更新扩展。
+
+**动画角色署名（CC BY-NC-SA 4.0，非商用同人二创）**：
+- 角色原设：ZipZipPipe（胖次狐）（https://space.bilibili.com/4168597）（DeepSeek 鲸鱼少女初设亦源自上善无形原创角色「溟月」）
+- 角色设定图：lmy414/ai-chan-sheets（https://github.com/lmy414/ai-chan-sheets，CC BY-NC-SA 4.0）
+- 声明：同人二次创作，不代表 OpenAI、DeepSeek、Google、Anthropic 或任何一家公司。
 
 ---
 

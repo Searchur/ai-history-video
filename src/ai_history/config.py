@@ -119,8 +119,8 @@ class RenderSpec:
                 clock_y=150,
                 photo=(26, 220, 460, 330),
                 faction_y=(582, 630),
-                closing=(480, 148, 43),
-                closing_panel=True,
+                closing=(360, 114, 43),
+                closing_panel=False,
                 formula_slots=[(640, 220, 44), (900, 350, 40), (660, 480, 38)],
                 claude_box=(1430, 215, 455, 605),
             )

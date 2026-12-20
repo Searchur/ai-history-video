@@ -57,6 +57,7 @@ from .timeline import (
     KEYS,
     LANDMARKS,
     OVERVIEW,
+    PACE_SPEED,
     PACING_UNIT,
     PHOTO_SPAN,
     QUESTION_T,
@@ -908,36 +909,38 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
         text(ctx, unit, W - 40, cy_ + 50, 26, pal_color("cream", T), 0.55 * intro * (1 - ov), align="right")
 
     # 14. Opening line
-    if t < 3.4:
-        a = float(smooth(t / 0.3)) * (1 - float(smooth((t - 2.8) / 0.5)))
+    _open_end = 3.4 / PACE_SPEED
+    if t < _open_end:
+        a = float(smooth(t / (0.3 / PACE_SPEED))) * (1 - float(smooth((t - 2.8 / PACE_SPEED) / (0.5 / PACE_SPEED))))
         gt_o = glow_text("这条线，就是 AI 的 80 年", 56, "#efe3c6", True, sc)
         paint_glow_text(ctx, gt_o, (W - gt_o[1]) / 2, 0.62 * H - gt_o[3], a)
 
     # 15. The dramatic stop before ChatGPT
-    if STOP[0] <= t < STOP[1] + 0.2:
-        k = float(smooth((t - STOP[0]) / 0.6)) * (1 - float(smooth((t - STOP[1] + 0.1) / 0.3)))
+    if STOP[0] <= t < STOP[1] + 0.2 / PACE_SPEED:
+        k = float(smooth((t - STOP[0]) / (0.6 / PACE_SPEED))) * (1 - float(smooth((t - STOP[1] + 0.1 / PACE_SPEED) / (0.3 / PACE_SPEED))))
         ctx.set_source_rgba(0, 0, 0, 0.6 * k); ctx.paint()
         gt_s = glow_text("时间，开始加速了。", 66, "#efe3c6", True, sc)
-        a = float(smooth((t - STOP[0] - 0.5) / 0.6)) * (1 - float(smooth((t - STOP[1] + 0.25) / 0.25)))
+        a = float(smooth((t - STOP[0] - 0.5 / PACE_SPEED) / (0.6 / PACE_SPEED))) * (1 - float(smooth((t - STOP[1] + 0.25 / PACE_SPEED) / (0.25 / PACE_SPEED))))
         paint_glow_text(ctx, gt_s, (W - gt_s[1]) / 2, 0.36 * H - gt_s[3], a)
         n_ = countdown_days(T)
         gt_n = glow_text(f"距离 GPT-3.5 上线，还有 {n_} 天" if n_ > 0 else "GPT-3.5 上线", 52, GOLD_HEX, True, sc)
         paint_glow_text(ctx, gt_n, (W - gt_n[1]) / 2, 0.36 * H + 120 - gt_n[3], a)
 
     # 16. The manuscript wall ("借过一下。" — triggered early right at the 722 papers flood after Navier–Stokes!)
-    if WALL[0] - 0.8 <= t < EXCUSE[1] + 0.5:
-        wall_veil = float(smooth((t - (WALL[0] - 0.6)) / 0.45)) * (1.0 - float(smooth((t - (EXCUSE[1] - 0.1)) / 0.45)))
+    _w_pre = 0.8 / PACE_SPEED
+    if WALL[0] - _w_pre <= t < EXCUSE[1] + 0.5 / PACE_SPEED:
+        wall_veil = float(smooth((t - (WALL[0] - 0.6 / PACE_SPEED)) / (0.45 / PACE_SPEED))) * (1.0 - float(smooth((t - (EXCUSE[1] - 0.1 / PACE_SPEED)) / (0.45 / PACE_SPEED))))
         if wall_veil > 0.01:
             ctx.set_source_rgba(0.02, 0.018, 0.015, 0.56 * wall_veil); ctx.paint()
-    if WALL[0] - 0.8 <= t < EXCUSE[1]:
+    if WALL[0] - _w_pre <= t < EXCUSE[1]:
         fams, famous = math_titles()
         rng = np.random.default_rng(719)
         n_all = len(fams)
         px_, py_ = rng.uniform(-200, W - 80, n_all), rng.uniform(80, H - 260, n_all)
         appear = np.sort(rng.uniform(0, 1, n_all)) ** 0.8
         order = rng.permutation(n_all)
-        fill = (t - (WALL[0] - 0.8)) / (WALL[1] - WALL[0] + 0.8)
-        burst = max(0.0, t - WALL[1])
+        fill = (t - (WALL[0] - _w_pre)) / (WALL[1] - WALL[0] + _w_pre)
+        burst = max(0.0, t - WALL[1]) * PACE_SPEED
         for k in range(n_all):
             if appear[k] > fill:
                 break
@@ -979,8 +982,8 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
             ctx.save(); ctx.translate(hxp, hyp); bsc = 1.2 + 4 * min(1.0, burst); ctx.scale(bsc, bsc); ctx.translate(-256, -256)
             ctx.set_source_surface(glow_surface("#ffe7b0"), 0, 0); ctx.paint_with_alpha(max(0.0, 1 - burst / 2.5)); ctx.restore()
 
-    if EXCUSE[0] <= t < EXCUSE[1] + 0.5:
-        a = float(smooth((t - EXCUSE[0] - 0.08) / 0.35)) * (1 - float(smooth((t - EXCUSE[1] + 0.05) / 0.45)))
+    if EXCUSE[0] <= t < EXCUSE[1] + 0.5 / PACE_SPEED:
+        a = float(smooth((t - EXCUSE[0] - 0.08 / PACE_SPEED) / (0.35 / PACE_SPEED))) * (1 - float(smooth((t - EXCUSE[1] + 0.05 / PACE_SPEED) / (0.45 / PACE_SPEED))))
         gt_e = glow_text("借过一下。", 124, "#fff4d8", True, sc)
         paint_glow_text(ctx, gt_e, (W - gt_e[1]) / 2, 0.5 * H - gt_e[3] + 40, a)
 
@@ -988,7 +991,7 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
     if ov > 0.01 and has_line:
         plan = _overview_landmark_layout(spec.orient)
         for k, ((ty, dl, name), (kind, dy, wn, _wd)) in enumerate(zip(LANDMARKS, plan)):
-            a = float(smooth((t - OVERVIEW[0] - 1.0 - 0.14 * k) / 0.45))
+            a = float(smooth((t - OVERVIEW[0] - (1.0 + 0.14 * k) / PACE_SPEED) / (0.45 / PACE_SPEED)))
             if a <= 0.005:
                 continue
             x, y = float(sx(cam, ty)), float(line_y(cam, ty))
@@ -1035,20 +1038,18 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
 
     if t >= CLOSING_T0 and not hide_closing:
         cx0, cy0, cdy = spec.layout["closing"]
-        if spec.layout["closing_panel"]:
-            ap = float(smooth((t - CLOSING_T0) / 0.6))
-            ctx.set_source_rgba(0.035, 0.03, 0.025, 0.76 * ap)
-            ctx.rectangle(cx0 - 38, cy0 - 50, 960, cdy * len(CLOSING) + 114); ctx.fill()
         for k, (lhs, rhs) in enumerate(CLOSING):
-            a = float(smooth((t - CLOSING_TS[k]) / 0.35))
+            a = float(smooth((t - CLOSING_TS[k]) / (0.35 / PACE_SPEED)))
             if a <= 0:
                 continue
             y = cy0 + cdy * k
+            # Float directly on the starry cosmos (zero black backdrop box/curtain!) with crisp text drop-shadow
+            text(ctx, lhs + "：", cx0 + 2.0, y + 2.0, 31, np.array([0.0, 0.0, 0.0]), 0.65 * a)
             e = text(ctx, lhs + "：", cx0, y, 31, pal_color("cream", T), a)
             gt_r = glow_text(rhs, 40, GOLD_HEX, True, sc)
             paint_glow_text(ctx, gt_r, cx0 + e.x_advance - 18, y - gt_r[3] + 6, a)
         if t >= QUESTION_T:
-            a = float(smooth((t - QUESTION_T) / 0.6))
+            a = float(smooth((t - QUESTION_T) / (0.6 / PACE_SPEED)))
             gt_q = glow_text("下一次，还要多久？", 56, "#fff4d8", True, sc)
             paint_glow_text(ctx, gt_q, cx0 - 28, cy0 + cdy * len(CLOSING) + 52 - gt_q[3], a)
 
@@ -1100,29 +1101,38 @@ def render_cover(out_path, spec: RenderSpec) -> None:
     from PIL import Image
 
     # Take the clean overview frame with all landmarks fully visible, closing text hidden
-    t_cov = OVERVIEW[1] + 3.2
+    t_cov = OVERVIEW[1] + 3.2 / PACE_SPEED
     s = _render_frame(t_cov, spec, hide_closing=True)
     ctx = cairo.Context(s)
     sc = spec.scale
     W, H = spec.logical_w, spec.logical_h
     ctx.scale(sc, sc)
 
-    # Optional authentic Terracotta-Orange Miss Claude sprite if placed in assets/characters/
+    # Authentic Terracotta-Orange Miss Claude (CC BY-NC-SA 4.0) standing cleanly above 1958 landmark
     has_char = False
     if spec.show_claude and spec.orient == "landscape":
-        csurf = load_character_sprite("claude_open.png", int(350 * sc), int(445 * sc))
+        csurf = load_character_sprite("claude_riemann.png", int(260 * sc), int(392 * sc))
         if csurf is not None:
             has_char = True
+            pw, ph = csurf.get_width() / sc, csurf.get_height() / sc
             ctx.save()
-            ctx.translate(64, 24)
+            ctx.translate(82 + pw * 0.5, 18 + ph * 0.5)
+            ctx.scale(0.76, 0.92)
+            ctx.translate(-256, -256)
+            ctx.set_source_surface(glow_surface("#e88a68"), 0, 0)
+            ctx.paint_with_alpha(0.28)
+            ctx.restore()
+            ctx.save()
+            ctx.translate(82, 18)
             ctx.scale(1.0 / sc, 1.0 / sc)
             ctx.set_source_surface(csurf, 0, 0)
-            ctx.paint_with_alpha(0.92)
+            ctx.get_source().set_filter(cairo.FILTER_GOOD)
+            ctx.paint_with_alpha(0.96)
             ctx.restore()
 
     # Main cover title
     if spec.orient == "landscape":
-        tx = 460 if has_char else 110
+        tx = 355 if has_char else 110
         gt1 = glow_text("AI 发展史", 112, GOLD_HEX, True, sc)
         paint_glow_text(ctx, gt1, tx, 175 - gt1[3], 1.0)
         gt2 = glow_text(f"79 年 vs {DAYS_SINCE_GPT35} 天 · 时间正在加速", 44, "#efe3c6", True, sc)

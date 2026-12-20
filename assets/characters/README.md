@@ -1,20 +1,24 @@
-# AI 拟人角色动画资产目录（`assets/characters/`）
+# AI Character Sprites (`assets/characters/`)
 
-本目录用于存放主线重大突破「中间剧情小动画（Cutscene）」的角色立绘/动作帧（参考 B 站主流《大 AI 和小 AI 们》拟人宇宙设定）。
+All 8 transparent RGBA character sprites in this folder are extracted 1:1 from the **CC BY-NC-SA 4.0** character sheets (`设定图/`) of [`lmy414/ai-chan-sheets`](https://github.com/lmy414/ai-chan-sheets), based on the popular Bilibili AI-chan character designs by **ZipZipPipe（胖次狐）** (`https://space.bilibili.com/4168597`).
 
-## 即插即用规则（零代码改动）
+## Attribution & License (CC BY-NC-SA 4.0 — Non-Commercial)
 
-渲染引擎 `src/ai_history/cutscenes.py` 在渲染每个居中剧情小动画时，会**优先自动检测并加载本目录中对应的角色 PNG**（透明背景或纯黑背景均支持自动羽化融合）；若尚未放入图片，则自动回退到内置的高精原生 4K Cairo 矢量标志与剧情粒子演出（保证随时可离线零下载渲染）。
+- **原始角色形象与设定**：[ZipZipPipe（胖次狐）](https://space.bilibili.com/4168597)（其中 DeepSeek 鲸鱼少女初设衍生自上善无形原创角色「溟月」+ ZipZipPipe DeepSeek 女仆装元素）
+- **横版设定图补全与三视图切片**：[`lmy414/ai-chan-sheets`](https://github.com/lmy414/ai-chan-sheets)
+- **授权协议**：[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)（署名 · 非商业性使用 · 相同方式共享）
+- **声明**：同人二次创作，不代表 OpenAI、DeepSeek、Google、Anthropic 或任何一家公司。
 
-放入以下对应文件后，重新渲染即可自动呈现多姿态角色演出：
+> 建议在 B 站视频简介中保留以下署名：
+> `AI 娘角色原设：ZipZipPipe（胖次狐）｜设定图：lmy414/ai-chan-sheets（CC BY-NC-SA 4.0，同人非商用）`
 
-| 文件名 | 角色 | 推荐外观设定（B 站主流《大 AI 和小 AI 们》宇宙） | 对应剧情动画 |
-|---|---|---|---|
-| `chatgpt_awaken.png` | ChatGPT 白龙娘 | 银白色长发、莹白小龙角与半展开白龙翼、白银淡紫未来感礼服、抬手召唤光球 | 2022.11 ChatGPT 苏醒展翼 |
-| `chatgpt_vortex.png` | ChatGPT 白龙娘 | 同人设，龙翼全展开、凌空挥手理顺流体漩涡的动态姿态 | 2026.09 Navier–Stokes 湍流破冰 |
-| `deepseek_dive.png` | DeepSeek 鲸鱼娘 | 深海蓝/蓝白渐变长发 + 呆毛、鲸鱼鳍耳饰、深蓝纯白女仆装 + 蓝鲸胸针 + 星光鲸尾，乘浪前冲 | 2025.01 DeepSeek-R1 入场 |
-| `deepseek_strike.png` | DeepSeek 鲸鱼娘 | 同人设，自信挥手释放深蓝冲击波震碎高价算力墙 | 2025.01 DeepSeek-R1 破壁 |
-| `gemini_think.png` | Gemini 异色瞳猫娘 | 紫蓝渐变长发、蓝/紫金异色瞳 + 猫耳、蓝紫白星芒科技装，指尖悬浮四角星 | 2025.07 奥数金牌 / 2026.01 AlphaGenome 入场 |
-| `gemini_star.png` | Gemini 异色瞳猫娘 | 同人设，高举金色星辰/基因光束的胜利姿态 | 2025.07 奥数金牌 / 2026.01 AlphaGenome 高潮 |
-| `claude_open.png` | Claude 大小姐 | **陶土橙（`#D97757`）长发**、橙金放射星芒发饰、**橘白贵族大小姐洋装 / 圣女礼服**（非黑袍）、手捧精装典籍、微蹙秀眉 | 2026.11 黎曼猜想入场 & 4K 封面 |
-| `claude_riemann.png` | Claude 大小姐 | 同人设，翻开典籍、纤指轻点释放金色临界线星光的优雅骄傲姿态 | 2026.11 黎曼猜想 1700 万行 Lean 验证 |
+## Sprite Mapping
+
+| Cutscene | Pose A (Setup / Approach) | Pose B (Climax / Reveal) | Source Sheet (`lmy414/ai-chan-sheets`) |
+| --- | --- | --- | --- |
+| **ChatGPT 上线 (2022.11)** | `chatgpt_awaken.png` | `chatgpt_awaken.png` | `设定图/02_GPT娘_白龙娘` (`A01_三视图_正面`) |
+| **DeepSeek-R1 破壁 (2025.01)** | `deepseek_dive.png` | `deepseek_strike.png` | `设定图/03_DeepSeek娘_鲸鱼娘` (`A02_左侧` 镜像 / `A01_正面`) |
+| **Gemini IMO 金牌 (2025.07)** | `gemini_think.png` | `gemini_star.png` | `设定图/10_Gemini娘` (`A02_左侧` / `A01_正面`) |
+| **Gemini AlphaGenome (2026.01)** | `gemini_think.png` | `gemini_star.png` | `设定图/10_Gemini娘` (`A02_左侧` / `A01_正面`) |
+| **ChatGPT Navier–Stokes (2026.09)** | `chatgpt_vortex.png` | `chatgpt_awaken.png` | `设定图/02_GPT娘_白龙娘` (`A02_左侧` 镜像 / `A01_正面`) |
+| **Claude 黎曼猜想 (2026.11)** | `claude_open.png` | `claude_riemann.png` | `设定图/11_Claude娘_Anthropic` (`A02_左侧` / `A01_正面`) |

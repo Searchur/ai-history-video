@@ -44,17 +44,17 @@ def load_character_sprite(filename: str, max_w_px: int, max_h_px: int) -> cairo.
     h, w = rgb.shape[:2]
 
     # If the image is opaque (e.g. rendered on solid black), smoothly key out near-black background
+    # and apply soft periphery feathering. If it is already a clean transparent RGBA cutout
+    # (such as the CC BY-NC-SA 4.0 anime character sprites), keep its crisp native alpha intact!
     if float(alpha.min()) > 0.98:
         lum = 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
         alpha = smooth((lum - 0.03) / 0.08)
-
-    # Gentle bottom & periphery feathering so waist cut dissolves cleanly into the cutscene spotlight
-    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-    bot_fade = 1.0 - smooth((yy / h - 0.78) / 0.22)
-    side_fade = smooth((xx / w) / 0.06) * (1.0 - smooth((xx / w - 0.94) / 0.06))
-    top_fade = smooth((yy / h) / 0.04)
-    alpha = np.clip(alpha * bot_fade * side_fade * top_fade, 0.0, 1.0)
-    alpha = gaussian_filter(alpha, max(0.8, 1.1 * (w / 600.0)))
+        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+        bot_fade = 1.0 - smooth((yy / h - 0.78) / 0.22)
+        side_fade = smooth((xx / w) / 0.06) * (1.0 - smooth((xx / w - 0.94) / 0.06))
+        top_fade = smooth((yy / h) / 0.04)
+        alpha = np.clip(alpha * bot_fade * side_fade * top_fade, 0.0, 1.0)
+        alpha = gaussian_filter(alpha, max(0.8, 1.1 * (w / 600.0)))
     return surf_from(rgb, alpha, dither=False)
 
 
@@ -71,9 +71,11 @@ def _draw_sprite_pair(
     sc: float,
     bob: float = 0.0,
     zoom: float = 1.0,
+    accent_hex: str | None = None,
 ) -> bool:
     """Draw character pose A -> pose B crossfade if assets exist in `assets/characters/`.
-    Returns True if at least one sprite image was drawn."""
+    Adds a soft matching rim-backlight aura behind transparent anime cutouts so they integrate
+    cinematically into the dark starry scene. Returns True if at least one sprite was drawn."""
     sa = load_character_sprite(pose_a, int(round(box_w * sc)), int(round(box_h * sc)))
     sb = load_character_sprite(pose_b, int(round(box_w * sc)), int(round(box_h * sc)))
     if sa is None and sb is None:
@@ -82,6 +84,15 @@ def _draw_sprite_pair(
         sa = sb
     if sb is None:
         sb = sa
+
+    if accent_hex:
+        ctx.save()
+        ctx.translate(cx, cy + bob)
+        ctx.scale(1.15 * zoom, 1.35 * zoom)
+        ctx.translate(-256, -256)
+        ctx.set_source_surface(glow_surface(accent_hex), 0, 0)
+        ctx.paint_with_alpha(0.32 * alpha)
+        ctx.restore()
 
     for surf, weight in ((sa, 1.0 - morph), (sb, morph)):
         if surf is None or weight <= 0.01:
@@ -372,31 +383,39 @@ def draw_cutscene(
                 ctx.set_source_rgba(*mix(accent, np.array([1.0, 1.0, 1.0]), 0.4), (1.0 - rk) * 0.55 * a)
                 ctx.set_line_width(2.5)
                 ctx.arc(cx, cy, 70 + 620 * rk, 0, 2 * math.pi); ctx.stroke()
-        # Character sprite (if placed) or White-Dragon wings emblem
+        # Subtle ambient dragon-wing aura behind the anime character + full-body White Dragon sprite
+        _draw_dragon_wings_emblem(ctx, cx, cy - 18, u, a * 0.24, spread)
         drew_char = _draw_sprite_pair(
             ctx, "chatgpt_awaken.png", "chatgpt_awaken.png",
-            cx, cy + 10, 560, 680, 0.0, a, sc, bob=-10 * math.sin(u * math.pi), zoom=0.96 + 0.08 * spread
+            cx, H * 0.475, 480, 520, 0.0, a, sc,
+            bob=18 * (1.0 - spread) - 7 * math.sin(u * math.pi),
+            zoom=0.92 + 0.10 * spread,
+            accent_hex=cs["accent"],
         )
         if not drew_char:
             _draw_dragon_wings_emblem(ctx, cx, cy - 10, u, a, spread)
         # Live animated user count readout: 0 -> 1,000,000
         cnt_k = float(smooth((u - 0.22) / 0.45))
         users = int(round(1_000_000 * (cnt_k ** 1.8)))
-        gt_u = glow_text(f"{users:,} 用户", 78, "#fff4d8", True, sc)
-        paint_glow_text(ctx, gt_u, (W - gt_u[1]) * 0.5, H * 0.78 - gt_u[3], a * float(smooth((u - 0.18) / 0.15)))
-        text(ctx, "上线仅 5 天破百万 · 两个月破亿 · 大模型时代正式引爆", W * 0.5, H * 0.84, 30, hx("#e8edf8"), 0.90 * a, align="center")
+        gt_u = glow_text(f"{users:,} 用户", 74, "#fff4d8", True, sc)
+        paint_glow_text(ctx, gt_u, (W - gt_u[1]) * 0.5, H * 0.81 - gt_u[3], a * float(smooth((u - 0.18) / 0.15)))
+        text(ctx, "上线仅 5 天破百万 · 两个月破亿 · 大模型时代正式引爆", W * 0.5, H * 0.87, 29, hx("#e8edf8"), 0.90 * a, align="center")
 
     elif kind == "deepseek_r1":
         # DeepSeek Whale-girl shattering the "$60 / 1M tokens" compute barrier into "$2.19 Open-Source Wave"
         hit_u = 0.46
         pre = float(smooth(u / hit_u))
         post = float(smooth((u - hit_u) / 0.36))
-        wall_x = W * 0.68
-        # Character / leaping starry whale on left-center surging right
+        wall_x = W * 0.67
+        # Sweeping ocean wave aura behind the anime character
+        _draw_whale_emblem(ctx, W * 0.38, cy + 20, u, a * 0.22, pre)
+        # Character: profile surging right toward the $60 wall -> turning front smiling on shatter!
         drew_char = _draw_sprite_pair(
             ctx, "deepseek_dive.png", "deepseek_strike.png",
-            mix(W * 0.30, W * 0.43, pre), cy + 12, 540, 660,
-            float(smooth((u - 0.38) / 0.16)), a, sc, bob=8 * math.sin(u * 6.0), zoom=0.95 + 0.08 * post
+            mix(W * 0.28, W * 0.40, pre), H * 0.485, 460, 530,
+            float(smooth((u - 0.42) / 0.18)), a, sc,
+            bob=7 * math.sin(u * 6.0), zoom=0.94 + 0.08 * post,
+            accent_hex=cs["accent"],
         )
         if not drew_char:
             _draw_whale_emblem(ctx, W * 0.40, cy, u, a, pre)
@@ -440,18 +459,21 @@ def draw_cutscene(
 
     elif kind == "gemini_imo":
         # Gemini Heterochromia Cat-girl: 6 IMO constellation rings lighting 5 golden stars -> 35/42 Gold!
-        morph = float(smooth((u - 0.50) / 0.20))
+        morph = float(smooth((u - 0.36) / 0.14))
+        _draw_gemini_star_emblem(ctx, cx, cy - 16, u, a * 0.24)
         drew_char = _draw_sprite_pair(
             ctx, "gemini_think.png", "gemini_star.png",
-            cx, cy + 20, 520, 640, morph, a, sc, bob=-8 * math.sin(u * 5.0), zoom=0.96 + 0.06 * morph
+            cx, H * 0.475, 460, 520, morph, a, sc,
+            bob=-7 * math.sin(u * 5.0), zoom=0.94 + 0.08 * morph,
+            accent_hex=cs["accent"],
         )
         if not drew_char:
             _draw_gemini_star_emblem(ctx, cx, cy - 10, u, a)
-        # 6 IMO problem constellations arching around center; P1..P5 ignite to gold!
+        # 6 IMO problem constellations arching cleanly around left & right of Gemini!
         for k in range(6):
-            ang = math.pi * (1.12 - 0.248 * k)
-            px = cx + 440 * math.cos(ang)
-            py = cy + 60 - 250 * math.sin(ang)
+            ang = math.pi * (1.10 - 0.24 * k)
+            px = cx + 490 * math.cos(ang)
+            py = cy + 68 - 255 * math.sin(ang)
             solved = k < 5
             lit = float(smooth((u - (0.14 + 0.095 * k)) / 0.12)) if solved else 0.0
             col = mix(hx("#6378a8"), hx(GOLD_HEX), lit)
@@ -466,13 +488,12 @@ def draw_cutscene(
             if lit > 0.3:
                 text(ctx, "7/7", px, py + 58, 22, hx(GOLD_HEX), lit * a, bold=True, align="center")
         gold_k = float(smooth((u - 0.58) / 0.18))
-        gt_g = glow_text("35 / 42 · IMO 官方认证金牌", 66, GOLD_HEX, True, sc)
-        paint_glow_text(ctx, gt_g, (W - gt_g[1]) * 0.5, H * 0.80 - gt_g[3], gold_k * a)
-        text(ctx, "4.5 小时自然语言直出证明 · 首次达到国际数学奥赛官方金牌标准", W * 0.5, H * 0.86, 28, hx("#d8d4ff"), 0.88 * gold_k * a, align="center")
+        gt_g = glow_text("35 / 42 · IMO 官方认证金牌", 64, GOLD_HEX, True, sc)
+        paint_glow_text(ctx, gt_g, (W - gt_g[1]) * 0.5, H * 0.82 - gt_g[3], gold_k * a)
+        text(ctx, "4.5 小时自然语言直出证明 · 首次达到国际数学奥赛官方金牌标准", W * 0.5, H * 0.88, 27, hx("#d8d4ff"), 0.88 * gold_k * a, align="center")
 
     elif kind == "gemini_genome":
         # Gemini AlphaGenome (Biology/Science!): full-widescreen 3D rotating DNA helix + 1M base-pair scan
-        # Full-screen rotating 3D DNA double helix spanning left to right
         n_bp = 56
         scan_x = W * (0.06 + 0.88 * float(smooth(u / 0.82)))
         for i in range(n_bp):
@@ -485,36 +506,37 @@ def draw_cutscene(
             z = math.cos(ph)
             near = max(0.0, 1.0 - abs(x - scan_x) / 140.0)
             col_bp = mix(hx("#4ea8ff") if i % 2 == 0 else hx("#b37aff"), hx("#6ef2ff"), near)
-            ctx.set_source_rgba(*col_bp, (0.22 + 0.42 * abs(z) + 0.35 * near) * a)
+            ctx.set_source_rgba(*col_bp, (0.20 + 0.36 * abs(z) + 0.32 * near) * a)
             ctx.set_line_width(2.0 + 2.2 * near)
             ctx.move_to(x, y1); ctx.line_to(x, y2); ctx.stroke()
             for yy, zv in ((y1, z), (y2, -z)):
-                ctx.set_source_rgba(*col_bp, (0.45 + 0.50 * max(0.0, zv)) * a)
+                ctx.set_source_rgba(*col_bp, (0.42 + 0.48 * max(0.0, zv)) * a)
                 ctx.arc(x, yy, 4.5 + 3.0 * max(0.0, zv) + 2.5 * near, 0, 2 * math.pi); ctx.fill()
         # Laser genome scan beam
-        ctx.set_source_rgba(0.45, 0.94, 1.0, 0.65 * a); ctx.set_line_width(2.4)
-        ctx.move_to(scan_x, H * 0.18); ctx.line_to(scan_x, H * 0.78); ctx.stroke()
-        # Center character or Gemini star emblem
-        morph = float(smooth((u - 0.48) / 0.20))
+        ctx.set_source_rgba(0.45, 0.94, 1.0, 0.55 * a); ctx.set_line_width(2.4)
+        ctx.move_to(scan_x, H * 0.18); ctx.line_to(scan_x, H * 0.76); ctx.stroke()
+        # Center Gemini anime character in front of DNA helix
+        morph = float(smooth((u - 0.36) / 0.14))
         drew_char = _draw_sprite_pair(
             ctx, "gemini_think.png", "gemini_star.png",
-            cx, cy + 16, 480, 600, morph, a, sc, bob=6 * math.sin(u * 5.0), zoom=0.95 + 0.05 * morph
+            cx, H * 0.475, 450, 515, morph, a, sc,
+            bob=6 * math.sin(u * 5.0), zoom=0.94 + 0.07 * morph,
+            accent_hex=cs["accent"],
         )
         if not drew_char:
             _draw_gemini_star_emblem(ctx, cx, cy - 10, u, a * 0.92)
-        gt_d = glow_text("1,000,000 DNA 碱基", 72, "#7ce8ff", True, sc)
-        paint_glow_text(ctx, gt_d, (W - gt_d[1]) * 0.5, H * 0.79 - gt_d[3], a * float(smooth((u - 0.16) / 0.16)))
-        text(ctx, "AlphaGenome 登上《Nature》· AI 进入生命密码高精度预测时代", W * 0.5, H * 0.85, 29, hx("#d6eeff"), 0.90 * a, align="center")
+        gt_d = glow_text("1,000,000 DNA 碱基", 68, "#7ce8ff", True, sc)
+        paint_glow_text(ctx, gt_d, (W - gt_d[1]) * 0.5, H * 0.81 - gt_d[3], a * float(smooth((u - 0.16) / 0.16)))
+        text(ctx, "AlphaGenome 登上《Nature》· AI 进入生命密码高精度预测时代", W * 0.5, H * 0.87, 28, hx("#d6eeff"), 0.90 * a, align="center")
 
     elif kind == "chatgpt_ns":
         # OpenAI White Dragon taming chaotic Navier-Stokes fluid vortices into ordered laminar streamlines!
         tame = float(smooth((u - 0.42) / 0.34))
-        # Animated 2D velocity-field streamlines transitioning from turbulent vortices to smooth laminar flow
         vortices = [(W * 0.25, H * 0.42, 1.0), (W * 0.74, H * 0.46, -1.0), (W * 0.50, H * 0.60, 0.8)]
         for row in range(16):
-            y_base = H * (0.18 + 0.60 * row / 15.0)
+            y_base = H * (0.18 + 0.58 * row / 15.0)
             col_s = mix(hx("#6da4e8"), hx("#f6d99c"), tame)
-            ctx.set_source_rgba(*col_s, (0.28 + 0.32 * tame) * a)
+            ctx.set_source_rgba(*col_s, (0.26 + 0.30 * tame) * a)
             ctx.set_line_width(1.6 + 1.0 * tame)
             for j in range(64):
                 x = W * (0.04 + 0.92 * j / 63.0)
@@ -523,48 +545,51 @@ def draw_cutscene(
                     dx_, dy_ = x - vx, y_base - vy
                     r2 = dx_ * dx_ + dy_ * dy_ + 9000.0
                     dy += sgn * 82000.0 * math.sin(math.atan2(dy_, dx_) * 2.0 + u * 8.0) / r2
-                # Turbulence decays cleanly to smooth wave as White Dragon tames the field
                 y = y_base + (1.0 - tame) * dy * 1.8 + tame * 14.0 * math.sin(x * 0.008 - u * 7.0)
                 ctx.line_to(x, y) if j else ctx.move_to(x, y)
             ctx.stroke()
 
-        # White Dragon wings & character
+        # White Dragon facing turbulent flow -> turning full front wings spread as laminar order returns!
+        pose_turn = float(smooth((u - 0.40) / 0.14))
+        _draw_dragon_wings_emblem(ctx, cx, cy - 22, u, a * 0.20, 0.45 + 0.55 * tame)
         drew_char = _draw_sprite_pair(
-            ctx, "chatgpt_awaken.png", "chatgpt_vortex.png",
-            cx, cy + 8, 550, 660, tame, a, sc, bob=-8 * math.sin(u * 4.5), zoom=0.95 + 0.08 * tame
+            ctx, "chatgpt_vortex.png", "chatgpt_awaken.png",
+            cx, H * 0.470, 480, 520, pose_turn, a, sc,
+            bob=-7 * math.sin(u * 4.5), zoom=0.94 + 0.08 * tame,
+            accent_hex=cs["accent"],
         )
         if not drew_char:
             _draw_dragon_wings_emblem(ctx, cx, cy - 16, u, a, 0.45 + 0.55 * tame)
 
-        # Glowing Navier-Stokes PDE emerging as vortices clear
-        eq_a = float(smooth((u - 0.36) / 0.22)) * a
-        set_font(ctx, MATH_FONT, bold=False, size=50)
+        # Glowing Navier-Stokes PDE emerging cleanly below character
+        eq_a = float(smooth((u - 0.34) / 0.22)) * a
+        set_font(ctx, MATH_FONT, bold=False, size=48)
         eq = "∂u/∂t + (u·∇)u = −∇p + νΔu + f"
-        ew = measure_advance(ctx, eq, MATH_FONT, 50, bold=False)
+        ew = measure_advance(ctx, eq, MATH_FONT, 48, bold=False)
         ctx.set_source_rgba(*hx("#fff2d0"), eq_a)
-        ctx.move_to((W - ew) * 0.5, H * 0.77)
-        draw_text_runs(ctx, eq, MATH_FONT, 50, bold=False)
-        text(ctx, "千禧年难题破冰（带光滑外力项 · 克雷研究所评审中）", W * 0.5, H * 0.84, 29, hx("#efe3c6"), 0.90 * eq_a, align="center")
+        ctx.move_to((W - ew) * 0.5, H * 0.80)
+        draw_text_runs(ctx, eq, MATH_FONT, 48, bold=False)
+        text(ctx, "千禧年难题破冰（带光滑外力项 · 克雷研究所评审中）", W * 0.5, H * 0.865, 28, hx("#efe3c6"), 0.90 * eq_a, align="center")
 
     elif kind == "claude_riemann":
         # Terracotta-Orange Miss Claude lighting up the Riemann critical line Re(s)=1/2 + 17M Lean code rain!
         open_k = float(smooth((u - 0.08) / 0.34))
-        morph = float(smooth((u - 0.42) / 0.22))
+        morph = float(smooth((u - 0.34) / 0.14))
 
         # Left stage: Complex plane critical strip + Re(s) = 1/2 + non-trivial zeros igniting!
-        lx0, lxw = W * 0.07, W * 0.26
+        lx0, lxw = W * 0.06, W * 0.25
         lmid = lx0 + lxw * 0.5
         ctx.set_source_rgba(0.85, 0.47, 0.34, 0.14 * a)
-        ctx.rectangle(lx0 + lxw * 0.2, H * 0.19, lxw * 0.6, H * 0.54); ctx.fill()
+        ctx.rectangle(lx0 + lxw * 0.2, H * 0.20, lxw * 0.6, H * 0.52); ctx.fill()
         ctx.set_source_rgba(*hx("#f4b678"), 0.85 * a); ctx.set_line_width(2.4)
-        ctx.move_to(lmid, H * 0.19); ctx.line_to(lmid, H * 0.73); ctx.stroke()
-        text(ctx, "Re(s) = ½", lmid, H * 0.17, 24, hx("#ffd59e"), 0.92 * a, font=MATH_FONT, align="center")
+        ctx.move_to(lmid, H * 0.20); ctx.line_to(lmid, H * 0.72); ctx.stroke()
+        text(ctx, "Re(s) = ½", lmid, H * 0.18, 24, hx("#ffd59e"), 0.92 * a, font=MATH_FONT, align="center")
         zeros = (14.13, 21.02, 25.01, 30.42, 32.94, 37.59, 40.92, 43.33, 48.01)
         for zi, zv in enumerate(zeros):
             zk = float(smooth((u - (0.14 + 0.065 * zi)) / 0.10))
             if zk <= 0.01:
                 continue
-            zy = H * (0.69 - 0.46 * zi / (len(zeros) - 1))
+            zy = H * (0.68 - 0.44 * zi / (len(zeros) - 1))
             ctx.set_source_rgba(*hx("#ffd978"), zk * a)
             ctx.arc(lmid, zy, 5.5, 0, 2 * math.pi); ctx.fill()
             ctx.set_source_rgba(*hx("#d97757"), (1.0 - 0.5 * zk) * zk * a)
@@ -587,7 +612,7 @@ def draw_cutscene(
             "✓ 0 sorry · 0 custom axioms",
         )
         scroll = u * 210.0
-        line_h = 38.0
+        line_h = 36.0
         span_h = len(lean_lines) * line_h
         for li in range(len(lean_lines)):
             txt = lean_lines[li]
@@ -597,20 +622,23 @@ def draw_cutscene(
             col_l = hx("#7ce8a4") if is_ok else hx("#f2cfb0")
             text(ctx, txt, rx0, ly, 19, col_l, (0.88 if is_ok else 0.58) * edge * a, font=LATIN)
         lines_done = int(round(17_000_000 * float(smooth((u - 0.18) / 0.52))))
-        text(ctx, f"{lines_done:,} 行 Lean 4", rx0, H * 0.75, 28, hx("#7ce8a4"), 0.95 * a, bold=True)
-        text(ctx, "Lean FRO & Mathlib 核验通过", rx0, H * 0.79, 21, hx("#e8d5c2"), 0.85 * a)
+        text(ctx, f"{lines_done:,} 行 Lean 4", rx0, H * 0.74, 28, hx("#7ce8a4"), 0.95 * a, bold=True)
+        text(ctx, "Lean FRO & Mathlib 核验通过", rx0, H * 0.78, 21, hx("#e8d5c2"), 0.85 * a)
 
-        # Center stage: Miss Claude (Terracotta-Orange & Ivory-White) or sunburst + grimoire emblem
+        # Center stage: Terracotta-Orange Miss Claude (side profile -> full regal front reveal!)
+        _draw_claude_sunburst_emblem(ctx, cx, cy - 18, u, a * 0.22, open_k)
         drew_char = _draw_sprite_pair(
             ctx, "claude_open.png", "claude_riemann.png",
-            cx, cy + 12, 540, 660, morph, a, sc, bob=-6 * math.sin(u * 4.0), zoom=0.96 + 0.06 * morph
+            cx, H * 0.475, 460, 520, morph, a, sc,
+            bob=-6 * math.sin(u * 4.0), zoom=0.94 + 0.08 * morph,
+            accent_hex=cs["accent"],
         )
         if not drew_char:
             _draw_claude_sunburst_emblem(ctx, cx, cy - 8, u, a, open_k)
 
-        gt_r = glow_text("ζ(½ + it) = 0", 62, "#ffd99a", True, sc)
-        paint_glow_text(ctx, gt_r, (W - gt_r[1]) * 0.5, H * 0.80 - gt_r[3], a * float(smooth((u - 0.30) / 0.20)))
-        text(ctx, "Alpöge × Claude · 困扰数学界 167 年的千禧难题迎来形式化证明（学界审读中）", W * 0.5, H * 0.86, 27, hx("#f7e5d2"), 0.90 * a, align="center")
+        gt_r = glow_text("ζ(½ + it) = 0", 60, "#ffd99a", True, sc)
+        paint_glow_text(ctx, gt_r, (W - gt_r[1]) * 0.5, H * 0.815 - gt_r[3], a * float(smooth((u - 0.30) / 0.20)))
+        text(ctx, "Alpöge × Claude · 困扰数学界 167 年的千禧难题迎来形式化证明（学界审读中）", W * 0.5, H * 0.875, 26, hx("#f7e5d2"), 0.90 * a, align="center")
 
     # 3. Sleek cinema letterbox bars & top header badge
     bar_h = 66.0 * float(smooth(u / 0.16)) * (1.0 - float(smooth((u - 0.84) / 0.16)))
