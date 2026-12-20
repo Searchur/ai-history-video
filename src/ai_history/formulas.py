@@ -9,6 +9,7 @@ import cairo
 import numpy as np
 
 from .config import MATH_FONT, RenderSpec, smooth
+from .fonts import set_font
 from .timeline import DURATION, OVERVIEW, story_vec
 
 FORMULAS = [
@@ -85,8 +86,7 @@ def draw_formulas(ctx: cairo.Context, t: float, ov: float, spec: RenderSpec) -> 
             continue
         a = float(smooth(age / 1.2)) * (1 - float(smooth((age - FORMULA_LIFE + 1.5) / 1.5))) * (1 - ov)
         x, y, size = slots[i % len(slots)]
-        ctx.select_font_face(MATH_FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
-        ctx.set_font_size(size)
+        set_font(ctx, MATH_FONT, bold=False, size=size)
         ctx.set_source_rgba(0.96, 0.88, 0.7, 0.11 * a)
         wd = draw_math(ctx, fml, 0, y, size, draw=False)
         x = min(x, W - 40 - wd - 5 * FORMULA_LIFE)

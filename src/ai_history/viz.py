@@ -8,6 +8,7 @@ import cairo
 import numpy as np
 
 from .config import LATIN, MATH_FONT, SERIF, hx, mix, smooth
+from .fonts import set_font
 from .graphics import diffusion_arrays, surf_from
 
 VS = 470  # Logical drawing canvas size; rendered at VS * scale (940x940 in 4K)
@@ -273,7 +274,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         ctx.set_source_surface(surf, 0, 0)
         ctx.get_source().set_filter(cairo.FILTER_NEAREST if k < steps * 0.4 else cairo.FILTER_BILINEAR)
         ctx.paint(); ctx.restore()
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD); ctx.set_font_size(26)
+        set_font(ctx, SERIF, bold=True); ctx.set_font_size(26)
         ctx.set_source_rgba(r, g, b, 0.9); ctx.move_to(S * 0.11, S * 0.9); ctx.show_text(f"去噪 第 {k} / {steps} 步")
 
     elif kind == "unitdist":
@@ -303,7 +304,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
                 x = S * (0.04 + 0.024 * i)
                 ctx.line_to(x, y0 + 14 * math.sin(i * 0.35 + tt * 2.0 + j * 0.7) * (1 + 0.15 * j))
             ctx.stroke()
-        ctx.select_font_face(MATH_FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+        set_font(ctx, MATH_FONT, bold=False)
         ctx.set_source_rgba(r, g, b, min(1.0, tt / 1.2))
         ctx.set_font_size(28); ctx.move_to(S * 0.04, S * 0.2); ctx.show_text("∂u/∂t + (u·∇)u = −∇p + νΔu + f")
         ctx.set_font_size(28); ctx.move_to(S * 0.04, S * 0.32); ctx.show_text("∇·u = 0")
@@ -312,7 +313,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         # Refutation of the Exponential Time Hypothesis (ETH): 3-SAT breaks beneath 2^{εn} barrier
         line(S * 0.12, S * 0.80, S * 0.94, S * 0.80, 1.6, 0.6)
         line(S * 0.12, S * 0.80, S * 0.12, S * 0.16, 1.6, 0.6)
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        set_font(ctx, SERIF, bold=True)
         ctx.set_source_rgba(r, g, b, 0.85); ctx.set_font_size(24)
         ctx.move_to(S * 0.14, S * 0.13); ctx.show_text("3-SAT  时间复杂度")
         # Old ETH lower bound barrier (dashed red-gold)
@@ -323,7 +324,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
             y = S * (0.78 - 0.56 * (u**1.7))
             ctx.line_to(x, y) if j else ctx.move_to(x, y)
         ctx.stroke(); ctx.set_dash([])
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+        set_font(ctx, SERIF, bold=False)
         ctx.set_font_size(21); ctx.move_to(S * 0.54, S * 0.28); ctx.show_text("ETH 下界 2^(εn)")
         # New sub-exponential algorithm curve piercing beneath the wall
         prog = float(smooth(tt / 2.2))
@@ -338,13 +339,13 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         if prog > 0.15:
             u = (steps - 1) / 44.0
             dot(S * (0.14 + 0.76 * u), S * (0.78 - 0.28 * (u**0.92)), 7, 1.0, (1.0, 0.92, 0.65))
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD); ctx.set_font_size(26)
+        set_font(ctx, SERIF, bold=True); ctx.set_font_size(26)
         ctx.set_source_rgba(1.0, 0.86, 0.48, float(smooth((tt - 1.2) / 0.6)))
         ctx.move_to(S * 0.36, S * 0.63); ctx.show_text("击穿 27 年假设 · Lean 4 ✓")
 
     elif kind == "yangmills":
         # 4D pure Yang–Mills existence: animated gauge lattice & Wilson loops + F_{μν}
-        ctx.select_font_face(MATH_FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+        set_font(ctx, MATH_FONT, bold=False)
         ctx.set_source_rgba(r, g, b, min(1.0, tt / 0.8)); ctx.set_font_size(24)
         ctx.move_to(S * 0.04, S * 0.14); ctx.show_text("F_μν = ∂_μ A_ν − ∂_ν A_μ + [A_μ, A_ν]")
         # 4D lattice projection
@@ -374,7 +375,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         seg = int(lp)
         frac = lp - seg
         dot(mix(loop[seg][0], loop[seg + 1][0], frac), mix(loop[seg][1], loop[seg + 1][1], frac), 7, 1.0, (1.0, 0.96, 0.82))
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD); ctx.set_font_size(24)
+        set_font(ctx, SERIF, bold=True); ctx.set_font_size(24)
         ctx.set_source_rgba(1.0, 0.86, 0.48, 0.95); ctx.move_to(S * 0.08, S * 0.82); ctx.show_text("四维存在性：Lean 核验 ✓")
         ctx.set_source_rgba(r, g, b, 0.65); ctx.move_to(S * 0.08, S * 0.91); ctx.show_text("质量间隙（Mass Gap）：尚未解决")
 
@@ -405,7 +406,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         # First 6 famous non-trivial zeros lighting up sequentially
         zeros = [14.13, 21.02, 25.01, 30.42, 32.94, 37.59]
         shown = min(len(zeros), 1 + int(tt * 2.2))
-        ctx.select_font_face(LATIN, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL); ctx.set_font_size(19)
+        set_font(ctx, LATIN, bold=False); ctx.set_font_size(19)
         for k_ in range(shown):
             u = (zeros[k_] - 10.0) / 34.0
             zy = mix(y1 - 8, y0 + 8, u)
@@ -415,18 +416,18 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
             dot(xc, zy, 5.5, 1.0, (1.0, 0.98, 0.90))
             if k_ in (0, 2, 5):
                 ctx.set_source_rgba(r, g, b, 0.75); ctx.move_to(xc + 16, zy + 6); ctx.show_text(f"t={zeros[k_]:.2f}")
-        ctx.select_font_face(MATH_FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL); ctx.set_font_size(27)
+        set_font(ctx, MATH_FONT, bold=False); ctx.set_font_size(27)
         ctx.set_source_rgba(1.0, 0.92, 0.68, 0.98); ctx.move_to(S * 0.08, S * 0.11); ctx.show_text("ζ(½ + it) = 0")
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD); ctx.set_font_size(22)
+        set_font(ctx, SERIF, bold=True); ctx.set_font_size(22)
         ctx.set_source_rgba(r, g, b, 0.88); ctx.move_to(S * 0.50, S * 0.11); ctx.show_text("全部非平凡零点")
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD); ctx.set_font_size(23)
+        set_font(ctx, SERIF, bold=True); ctx.set_font_size(23)
         ctx.set_source_rgba(1.0, 0.86, 0.48, 0.95); ctx.move_to(S * 0.14, S * 0.91); ctx.show_text("Re(s) = 1/2 · 1700 万行 Lean ✓")
 
     elif kind == "math_dec":
         # OpenAI December 2026 rapid-fire drops + Science Breakthrough of the Year
         items = ["abc 猜想", "广义黎曼 ERH", "Beal 猜想 $1M", "Schanuel 猜想", "Mumford–Tate", "Science 年度第一"]
         n = min(len(items), 1 + int(tt * 2.8))
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD); ctx.set_font_size(25)
+        set_font(ctx, SERIF, bold=True); ctx.set_font_size(25)
         for i, lab in enumerate(items):
             cx_, cy_ = S * (0.04 + 0.48 * (i % 2)), S * (0.10 + 0.26 * (i // 2))
             on = i < n
@@ -473,13 +474,13 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
                 dot(*R, 6.5, k2, (1.0, 0.98, 0.9))
                 ctx.set_dash([5, 5]); line(*R, *PQ, 1.8, 0.7 * k2); ctx.set_dash([])
                 dot(*PQ, 7.5, k2, (1.0, 0.82, 0.35))
-        ctx.select_font_face(MATH_FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL); ctx.set_font_size(26)
+        set_font(ctx, MATH_FONT, bold=False); ctx.set_font_size(26)
         ctx.set_source_rgba(1.0, 0.92, 0.68, 0.98); ctx.move_to(S * 0.06, S * 0.12); ctx.show_text("rank E(ℚ) = ord L(E, 1)")
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD); ctx.set_font_size(22)
+        set_font(ctx, SERIF, bold=True); ctx.set_font_size(22)
         ctx.set_source_rgba(r, g, b, 0.85); ctx.move_to(S * 0.06, S * 0.92); ctx.show_text("y² = x³ − x + 1 · 893 页预印本 + Lean")
 
     elif kind == "vonneumann":
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        set_font(ctx, SERIF, bold=True)
         def box(x, y, w, h, label, hi, sub=None):
             ctx.set_source_rgba(r, g, b, 0.95 if hi else 0.5); ctx.set_line_width(3 if hi else 1.8)
             ctx.rectangle(x, y, w, h); ctx.stroke()
@@ -552,7 +553,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
     elif kind == "gan":
         face = ["00111100", "01000010", "10100101", "10000001", "10100101", "10011001", "01000010", "00111100"]
         tgt = np.array([[int(ch) for ch in row] for row in face], float)
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        set_font(ctx, SERIF, bold=True)
         def label(s_, x, y, size, a=0.9, c=None):
             ctx.set_font_size(size); e = ctx.text_extents(s_)
             ctx.set_source_rgba(*(c if c is not None else col), a); ctx.move_to(x - e.x_advance / 2, y); ctx.show_text(s_)
@@ -593,7 +594,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
                 ctx.curve_to(x + cell * 0.31, y - rowh * 0.42, x2 + cell * 0.31, y - rowh * 0.42, x2 + cell * 0.31, y); ctx.stroke()
         px, py = pos(int(tt * 30) % max(n, 1))
         dot(px + cell * 0.31, py + cell * 0.31, 7, 1.0)
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD); ctx.set_font_size(56)
+        set_font(ctx, SERIF, bold=True); ctx.set_font_size(56)
         lab = f"{n} 层"; e = ctx.text_extents(lab)
         ctx.set_source_rgba(r, g, b, 1.0); ctx.move_to(S * 0.95 - e.x_advance, S * 0.97); ctx.show_text(lab)
 
@@ -604,7 +605,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         chars, m, cands = sents[k]
         bw, gap = S * 0.15, S * 0.03
         x0, y0 = (S - 5 * bw - 4 * gap) / 2, S * 0.3
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+        set_font(ctx, SERIF, bold=False)
         xm = x0 + m * (bw + gap) + bw / 2
         for i in range(5):
             if i == m:
@@ -631,7 +632,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
     elif kind == "params":
         items = [("GPT-1", 0.117, "1.17 亿", 0.2, S * 0.02), ("GPT-2", 1.5, "15 亿", 0.8, S * 0.2), ("GPT-3", 175.0, "1750 亿", 1.4, S * 0.4)]
         base = S * 0.74
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        set_font(ctx, SERIF, bold=True)
         for name, pc, lab, t0, x in items:
             k = float(smooth((tt - t0) / (1.0 if pc > 100 else 0.4)))
             if k <= 0:
@@ -676,7 +677,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         bx, by, bw_, bh_ = S * 0.06, S * 0.3, S * 0.46, S * 0.46
         crack_t = 2.2
         ctx.set_source_rgba(r, g, b, 0.85); ctx.set_line_width(3.5); ctx.rectangle(bx, by, bw_, bh_); ctx.stroke()
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD); ctx.set_font_size(28)
+        set_font(ctx, SERIF, bold=True); ctx.set_font_size(28)
         ctx.move_to(bx, by - 16); ctx.show_text("测试沙盒")
         hx_, hy_ = S * 0.84, S * 0.14
         dot(hx_, hy_, 16, 0.9)
@@ -706,7 +707,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
                 ctx.move_to(ex - 26, ey - 17); ctx.line_to(ex, ey + 4); ctx.line_to(ex + 26, ey - 17); ctx.stroke()
 
     elif kind == "robot":
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD); ctx.set_font_size(30)
+        set_font(ctx, SERIF, bold=True); ctx.set_font_size(30)
         ctx.set_source_rgba(r, g, b, min(1.0, tt / 0.4)); ctx.move_to(S * 0.06, S * 0.1); ctx.show_text("「把香蕉放进碗里」")
         tbl = S * 0.82
         line(S * 0.02, tbl, S * 0.98, tbl, 2.5, 0.6)
@@ -744,7 +745,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
                ("GPT-5", 2025.6, 214, ""), ("Opus 4.5", 2025.9, 320, "5 小时 20 分")]
         xo = lambda yr: S * (0.24 + 0.7 * (yr - 2023.0) / 3.1)
         yo = lambda m_: S * (0.84 - 0.68 * (math.log10(m_) - math.log10(2)) / (math.log10(500) - math.log10(2)))
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL); ctx.set_font_size(22)
+        set_font(ctx, SERIF, bold=False); ctx.set_font_size(22)
         for m_, lab in ((3, "3 分钟"), (10, "10 分钟"), (60, "1 小时"), (300, "5 小时")):
             line(S * 0.24, yo(m_), S * 0.97, yo(m_), 1, 0.18)
             ctx.set_source_rgba(r, g, b, 0.6); e = ctx.text_extents(lab); ctx.move_to(S * 0.22 - e.x_advance, yo(m_) + 7); ctx.show_text(lab)
@@ -771,7 +772,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
     elif kind == "math10":
         areas = ["球堆积", "纠错码", "群论构造", "猜想反例", "计算下限", "量子博弈", "格点难题", "体积猜想", "拉姆齐数", "极值图论"]
         n = min(10, int(tt * 4))
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD); ctx.set_font_size(28)
+        set_font(ctx, SERIF, bold=True); ctx.set_font_size(28)
         for i, lab in enumerate(areas):
             cx_, cy_ = S * (0.05 + 0.47 * (i % 2)), S * (0.06 + 0.18 * (i // 2))
             on = i < n
@@ -785,7 +786,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
     elif kind.startswith("bars:"):
         d_ = BARS[kind[5:]]
         items, vmax = d_["items"], d_["vmax"]
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL); ctx.set_font_size(27)
+        set_font(ctx, SERIF, bold=False); ctx.set_font_size(27)
         ctx.set_source_rgba(r, g, b, 0.75); ctx.move_to(S * 0.03, S * 0.1); ctx.show_text(d_["unit"])
         n = len(items)
         top, rowh = S * 0.2, min(S * 0.24, S * 0.66 / n)
@@ -794,7 +795,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
             k = float(smooth((tt - 0.2 - 0.5 * i) / 0.7))
             hi = i == n - 1
             y = top + i * rowh
-            ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD if hi else cairo.FONT_WEIGHT_NORMAL)
+            set_font(ctx, SERIF, bold=hi)
             ctx.set_font_size(28); ctx.set_source_rgba(r, g, b, 1.0 if hi else 0.7)
             e = ctx.text_extents(lab); ctx.move_to(x0 - 14 - e.x_advance, y + rowh * 0.5); ctx.show_text(lab)
             bw_ = max(3.0, wmax * v / vmax * k)
@@ -806,7 +807,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
             xr = x0 + wmax * rv / vmax
             ctx.set_source_rgba(r, g, b, 0.7); ctx.set_line_width(2); ctx.set_dash([7, 6])
             ctx.move_to(xr, top - 6); ctx.line_to(xr, top + n * rowh + 6); ctx.stroke(); ctx.set_dash([])
-            ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL); ctx.set_font_size(23)
+            set_font(ctx, SERIF, bold=False); ctx.set_font_size(23)
             e = ctx.text_extents(rl); ctx.move_to(min(S - e.x_advance - 4, xr - e.x_advance / 2), top + n * rowh + 34); ctx.show_text(rl)
 
     elif kind == "elo":
@@ -817,7 +818,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         line(S * 0.08, S * 0.84, S * 0.94, S * 0.84, 1.6, 0.6)
         ctx.set_source_rgba(r, g, b, 0.6); ctx.set_line_width(2); ctx.set_dash([7, 6])
         ctx.move_to(S * 0.08, yo(lee)); ctx.line_to(S * 0.94, yo(lee)); ctx.stroke(); ctx.set_dash([])
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL); ctx.set_font_size(24)
+        set_font(ctx, SERIF, bold=False); ctx.set_font_size(24)
         ctx.move_to(S * 0.1, yo(lee) + 32); ctx.show_text("击败李世石的那一版")
         for h_, lab in ((0, "0"), (36, "36 小时"), (72, "72 小时")):
             e = ctx.text_extents(lab); ctx.move_to(min(S * 0.98 - e.x_advance, max(0, xo(h_) - e.x_advance / 2)), S * 0.92); ctx.show_text(lab)
@@ -828,7 +829,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
             ctx.line_to(xo(h_), yo(curve(h_))) if j else ctx.move_to(xo(0), yo(curve(0)))
         ctx.stroke()
         dot(xo(hn), yo(curve(hn)), 8, 1.0)
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD); ctx.set_font_size(28)
+        set_font(ctx, SERIF, bold=True); ctx.set_font_size(28)
         if hn >= 36:
             dot(xo(36), yo(lee), 7, 0.9); ctx.move_to(xo(36) - 150, yo(lee) - 20); ctx.show_text("超过它")
         if hn >= 71.5:
@@ -847,18 +848,18 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
             g0, g1 = S * 0.42, S * 0.58
             ctx.set_source_rgba(r, g, b, 0.8); ctx.set_line_width(2)
             ctx.move_to(g0, mid - S * 0.22); ctx.line_to(g0, mid - S * 0.26); ctx.line_to(g1, mid - S * 0.26); ctx.line_to(g1, mid - S * 0.22); ctx.stroke()
-            ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD); ctx.set_font_size(40)
+            set_font(ctx, SERIF, bold=True); ctx.set_font_size(40)
             e = ctx.text_extents("0.32 秒"); ctx.move_to((g0 + g1) / 2 - e.x_advance / 2, mid - S * 0.3); ctx.show_text("0.32 秒")
         if ph > 1.25:
             wave(S * 0.6, S * 0.97, 2, min(1.0, (ph - 1.25) / 1.0))
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL); ctx.set_font_size(28)
+        set_font(ctx, SERIF, bold=False); ctx.set_font_size(28)
         ctx.set_source_rgba(r, g, b, 0.8); ctx.move_to(S * 0.12, S * 0.72); ctx.show_text("你说话")
         if ph > 1.25:
             ctx.move_to(S * 0.68, S * 0.72); ctx.show_text("AI 回答")
 
     elif kind == "world":
         hz = S * 0.44
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD); ctx.set_font_size(28)
+        set_font(ctx, SERIF, bold=True); ctx.set_font_size(28)
         ctx.set_source_rgba(r, g, b, min(1.0, tt / 0.4)); ctx.move_to(S * 0.04, S * 0.1); ctx.show_text("「雪山脚下的小镇」")
         line(0, hz, S, hz, 1.5, 0.6)
         sp = tt * 0.45
@@ -877,7 +878,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
             sc = z**2.2
             x, y, h_ = S / 2 + xo * S * 0.55 * (0.05 + sc), hz + (S - hz) * sc, S * (0.01 + 0.28 * sc)
             ctx.set_source_rgba(r, g, b, 0.25 + 0.7 * z); ctx.rectangle(x - h_ * 0.3, y - h_, h_ * 0.6, h_); ctx.fill()
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL); ctx.set_font_size(24)
+        set_font(ctx, SERIF, bold=False); ctx.set_font_size(24)
         ctx.set_source_rgba(r, g, b, 0.85); e = ctx.text_extents("实时生成 · 24 帧/秒"); ctx.move_to(S * 0.96 - e.x_advance, S * 0.97); ctx.show_text("实时生成 · 24 帧/秒")
 
     elif kind in ("video", "video_av"):
@@ -900,7 +901,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
                 dot(fx, hy - fh * 0.24, 6, k); line(fx, hy - fh * 0.2, fx, hy - fh * 0.07, 3, k)
                 sw = 7 if i % 2 else -7
                 line(fx, hy - fh * 0.07, fx - sw, hy, 3, k); line(fx, hy - fh * 0.07, fx + sw, hy, 3, k)
-        ctx.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL); ctx.set_font_size(24)
+        set_font(ctx, SERIF, bold=False); ctx.set_font_size(24)
         if kind == "video_av":
             for i in range(min(3, shown)):
                 ctx.set_source_rgba(r, g, b, 0.8); ctx.move_to(S * (0.06 + 0.235 * i), y0 + fh + S * 0.12); ctx.show_text(f"镜头 {i + 1}")
@@ -912,3 +913,135 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
             ctx.set_source_rgba(r, g, b, 0.8); ctx.move_to(S * 0.04, S * 0.92); ctx.show_text("声音和画面一起生成")
         else:
             ctx.set_source_rgba(r, g, b, 0.8); ctx.move_to(S * 0.04, S * 0.72); ctx.show_text("一句话 → 一段视频")
+
+    elif kind == "genome":
+        # AlphaGenome: 1M DNA base-pairs double helix + live regulatory mutation peak scanner
+        set_font(ctx, SERIF, bold=True); ctx.set_font_size(24)
+        ctx.set_source_rgba(r, g, b, 0.88); ctx.move_to(S * 0.04, S * 0.09); ctx.show_text("1,000,000 DNA 碱基 · 调控预测")
+        x0, x1, mid = S * 0.06, S * 0.94, S * 0.36
+        amp = S * 0.13
+        n_bp = 30
+        scan = (tt * 0.38) % 1.15
+        scan_x = x0 + (x1 - x0) * min(1.0, scan)
+        for i in range(n_bp):
+            u = i / (n_bp - 1)
+            x = x0 + (x1 - x0) * u
+            ph = u * 3.4 * math.pi - tt * 2.2
+            y1 = mid + amp * math.sin(ph)
+            y2 = mid - amp * math.sin(ph)
+            z = math.cos(ph)
+            near_scan = max(0.0, 1.0 - abs(x - scan_x) / (S * 0.12))
+            col_r = (0.35, 0.86, 1.0) if near_scan > 0.3 else (r, g, b)
+            line(x, y1, x, y2, 1.8 + 1.5 * near_scan, (0.28 + 0.45 * abs(z)) + 0.25 * near_scan, col_r)
+            dot(x, y1, 3.5 + 1.5 * max(0.0, z), 0.55 + 0.4 * max(0.0, z), col_r)
+            dot(x, y2, 3.5 + 1.5 * max(0.0, -z), 0.55 + 0.4 * max(0.0, -z), col_r)
+        for sgn in (1.0, -1.0):
+            ctx.set_source_rgba(r, g, b, 0.85); ctx.set_line_width(2.6)
+            for j in range(80):
+                u = j / 79.0
+                x = x0 + (x1 - x0) * u
+                y = mid + sgn * amp * math.sin(u * 3.4 * math.pi - tt * 2.2)
+                ctx.line_to(x, y) if j else ctx.move_to(x, y)
+            ctx.stroke()
+        base_y = S * 0.80
+        line(x0, base_y, x1, base_y, 1.4, 0.45)
+        ctx.set_source_rgba(0.35, 0.86, 1.0, 0.9); ctx.set_line_width(2.6)
+        for j in range(90):
+            u = j / 89.0
+            x = x0 + (x1 - x0) * u
+            if x > scan_x:
+                break
+            pk = (
+                0.85 * math.exp(-((u - 0.34) / 0.045) ** 2)
+                + 0.55 * math.exp(-((u - 0.62) / 0.06) ** 2)
+                + 0.95 * math.exp(-((u - 0.78) / 0.035) ** 2)
+                + 0.12 * abs(math.sin(u * 29.0))
+            )
+            y = base_y - S * 0.20 * pk
+            ctx.line_to(x, y) if j else ctx.move_to(x, y)
+        ctx.stroke()
+        ctx.set_source_rgba(0.45, 0.92, 1.0, 0.55); ctx.set_line_width(1.6)
+        ctx.move_to(scan_x, S * 0.16); ctx.line_to(scan_x, base_y + 8); ctx.stroke()
+        set_font(ctx, SERIF, bold=False); ctx.set_font_size(22)
+        ctx.set_source_rgba(r, g, b, 0.82); ctx.move_to(x0, S * 0.93); ctx.show_text("26 项变异评估中 25 项达到或超越外部模型")
+
+    elif kind == "humanoid":
+        # Embodied humanoid robot performing precision factory assembly & balance control
+        set_font(ctx, SERIF, bold=True); ctx.set_font_size(24)
+        ctx.set_source_rgba(r, g, b, 0.88); ctx.move_to(S * 0.04, S * 0.09); ctx.show_text("人形机器人：进产线 · 全身控制")
+        ground = S * 0.84
+        line(S * 0.05, ground, S * 0.95, ground, 1.8, 0.45)
+        ctx.set_source_rgba(r, g, b, 0.38); ctx.set_line_width(2.0)
+        ctx.rectangle(S * 0.58, S * 0.58, S * 0.34, S * 0.06); ctx.stroke()
+        line(S * 0.63, S * 0.64, S * 0.63, ground, 2.0, 0.35)
+        line(S * 0.87, S * 0.64, S * 0.87, ground, 2.0, 0.35)
+        cyc = (tt * 0.65) % 1.0
+        reach = float(smooth(min(1.0, cyc * 2.0))) * (1.0 - float(smooth(max(0.0, (cyc - 0.6) / 0.4))))
+        pelvis = (S * 0.36, S * 0.54)
+        chest = (S * 0.38 + 12 * reach, S * 0.34)
+        head = (chest[0] + 4 * reach, chest[1] - S * 0.085)
+        for side, dx in ((-1, -24), (1, 22)):
+            knee = (pelvis[0] + dx * 0.7 + 5 * reach * side, S * 0.69)
+            foot = (pelvis[0] + dx, ground)
+            line(*pelvis, *knee, 4.5, 0.85); line(*knee, *foot, 4.5, 0.85)
+            dot(*knee, 5, 0.95); dot(*foot, 4.5, 0.8)
+        line(*pelvis, *chest, 6.0, 0.92); dot(*pelvis, 6, 0.95); dot(*chest, 6.5, 0.95)
+        ctx.set_source_rgba(r, g, b, 0.9); ctx.set_line_width(3.0)
+        ctx.arc(head[0], head[1], 18, 0, 2 * math.pi); ctx.stroke()
+        line(head[0] + 4, head[1] - 3, head[0] + 15, head[1] - 3, 3.2, 0.95, (0.45, 0.90, 1.0))
+        hand = (mix(S * 0.50, S * 0.68, reach), mix(S * 0.46, S * 0.52, reach))
+        elbow = ((chest[0] + hand[0]) * 0.5 - 10, (chest[1] + hand[1]) * 0.5 + 16)
+        line(*chest, *elbow, 4.2, 0.95); line(*elbow, *hand, 4.2, 0.95)
+        dot(*elbow, 5, 1.0); dot(*hand, 6, 1.0, (1.0, 0.86, 0.42))
+        px_ = mix(S * 0.69, S * 0.80, float(smooth(max(0.0, (cyc - 0.35) / 0.45))))
+        py_ = mix(S * 0.50, S * 0.52, reach)
+        ctx.set_source_rgba(1.0, 0.86, 0.42, 0.9); ctx.rectangle(px_ - 12, py_ - 12, 24, 24); ctx.stroke()
+        set_font(ctx, SERIF, bold=False); ctx.set_font_size(22)
+        ctx.set_source_rgba(r, g, b, 0.82); ctx.move_to(S * 0.05, S * 0.94); ctx.show_text("宇树进厂与春晚武术 · Atlas 产线部署")
+
+    elif kind == "trillion_open":
+        # Open-weight trillion-parameter surge (DeepSeek-V4 / Qwen3.8-2.4T / Kimi K3)
+        set_font(ctx, SERIF, bold=True); ctx.set_font_size(24)
+        ctx.set_source_rgba(r, g, b, 0.88); ctx.move_to(S * 0.04, S * 0.10); ctx.show_text("万亿参数开源与国产旗舰集群")
+        models = [
+            ("DeepSeek-V4", "原生多模态 · 极低推理成本", 0.78, (0.38, 0.78, 1.0)),
+            ("Qwen3.8-2.4T", "2.4 万亿参数 · 开放权重", 0.92, (0.96, 0.80, 0.38)),
+            ("Kimi K3", "2.8 万亿 MoE · 百万上下文", 1.00, (0.72, 0.62, 1.0)),
+        ]
+        for i, (nm, sub, frac, mc) in enumerate(models):
+            k = float(smooth((tt - 0.15 - 0.45 * i) / 0.65))
+            y = S * (0.25 + 0.24 * i)
+            set_font(ctx, SERIF, bold=True); ctx.set_font_size(27)
+            ctx.set_source_rgba(*mc, k); ctx.move_to(S * 0.05, y); ctx.show_text(nm)
+            set_font(ctx, SERIF, bold=False); ctx.set_font_size(21)
+            ctx.set_source_rgba(r, g, b, 0.78 * k); ctx.move_to(S * 0.05, y + 32); ctx.show_text(sub)
+            bar_w = S * 0.86 * frac * k
+            ctx.set_source_rgba(*mc, 0.22 * k); ctx.rectangle(S * 0.05, y + 46, S * 0.86, 10); ctx.fill()
+            ctx.set_source_rgba(*mc, 0.92 * k); ctx.rectangle(S * 0.05, y + 46, bar_w, 10); ctx.fill()
+            dot(S * 0.05 + bar_w, y + 51, 5.5 * k, k, mc)
+
+    elif kind == "physics_sci":
+        # Quantitative science & physics calculation workbench (BootLoops + Gemini 4 + Feynman loops)
+        set_font(ctx, SERIF, bold=True); ctx.set_font_size(24)
+        ctx.set_source_rgba(r, g, b, 0.88); ctx.move_to(S * 0.04, S * 0.09); ctx.show_text("定量物理与多学科科学计算")
+        cx, cy = S * 0.50, S * 0.48
+        for k_i in range(3):
+            ang = tt * (0.7 + 0.25 * k_i) + k_i * math.pi / 3.0
+            rx, ry = S * 0.34, S * 0.13
+            ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang)
+            ctx.set_source_rgba(r, g, b, 0.55); ctx.set_line_width(2.2)
+            for j in range(65):
+                th = 2 * math.pi * j / 64.0
+                px, py = rx * math.cos(th), ry * math.sin(th)
+                ctx.line_to(px, py) if j else ctx.move_to(px, py)
+            ctx.stroke()
+            # Orbiting particle
+            pth = tt * (2.6 + 0.5 * k_i) + k_i * 2.1
+            dot(rx * math.cos(pth), ry * math.sin(pth), 6.0, 0.95, (1.0, 0.86, 0.42))
+            ctx.restore()
+        # Feynman loop core
+        ctx.set_source_rgba(1.0, 0.86, 0.42, 0.9); ctx.set_line_width(2.8)
+        ctx.arc(cx, cy, 24 + 3 * math.sin(tt * 4), 0, 2 * math.pi); ctx.stroke()
+        dot(cx, cy, 8, 1.0, (1.0, 0.96, 0.88))
+        set_font(ctx, SERIF, bold=False); ctx.set_font_size(22)
+        ctx.set_source_rgba(r, g, b, 0.82); ctx.move_to(S * 0.05, S * 0.92); ctx.show_text("AI 构建精确物理工具 · 跨学科科研加速")

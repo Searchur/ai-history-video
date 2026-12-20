@@ -11,6 +11,7 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter
 
 from .config import CLAUDE_DIR, IMG_DIR, LATIN, PAL, SERIF, hx, mix, smooth
+from .fonts import draw_text_runs, measure_advance, set_font
 
 # Only holds arrays backing @lru_cache surfaces (bounded constant count).
 # Per-frame transient surfaces pass a local `refs` list that is freed immediately after each frame.
@@ -241,19 +242,24 @@ def claude_portrait_surface(pose: str, max_w_px: int, max_h_px: int) -> cairo.Im
     return surf_from(rgb, alpha, dither=False)
 
 
+class _TextExtentProxy:
+    __slots__ = ("x_advance",)
+
+    def __init__(self, x_advance: float) -> None:
+        self.x_advance = x_advance
+
+
 def text(ctx: cairo.Context, s: str, x: float, y: float, size: float, rgb, alpha: float = 1.0,
          font: str = SERIF, bold: bool = False, align: str = "left"):
-    ctx.select_font_face(font, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL)
-    ctx.set_font_size(size)
-    ext = ctx.text_extents(s)
+    adv = measure_advance(ctx, s, font, size, bold=bold)
     if align == "right":
-        x -= ext.x_advance
+        x -= adv
     elif align == "center":
-        x -= ext.x_advance / 2
+        x -= adv / 2
     ctx.move_to(x, y)
     ctx.set_source_rgba(*rgb, alpha)
-    ctx.show_text(s)
-    return ext
+    draw_text_runs(ctx, s, font, size, bold=bold)
+    return _TextExtentProxy(adv)
 
 
 @lru_cache(maxsize=384)
@@ -264,17 +270,13 @@ def glow_text(s: str, size: int, hexcol: str, bold: bool = False, scale: float =
     pad = int(psize * 0.5)
     tmp = cairo.ImageSurface(cairo.FORMAT_ARGB32, 10, 10)
     c = cairo.Context(tmp)
-    c.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL)
-    c.set_font_size(psize)
-    e = c.text_extents(s)
-    pw, ph = max(4, int(math.ceil(e.x_advance + 2 * pad))), max(4, int(math.ceil(psize * 1.4 + 2 * pad)))
+    adv = measure_advance(c, s, SERIF, psize, bold=bold)
+    pw, ph = max(4, int(math.ceil(adv + 2 * pad))), max(4, int(math.ceil(psize * 1.4 + 2 * pad)))
     m = cairo.ImageSurface(cairo.FORMAT_ARGB32, pw, ph)
     c = cairo.Context(m)
-    c.select_font_face(SERIF, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL)
-    c.set_font_size(psize)
     c.move_to(pad, pad + psize)
     c.set_source_rgba(1, 1, 1, 1)
-    c.show_text(s)
+    draw_text_runs(c, s, SERIF, psize, bold=bold)
     A = surf_alpha(m)
     a = np.clip(0.95 * A + 0.5 * gaussian_filter(A, psize * 0.07), 0, 1)
     surf = surf_from(hx(hexcol), a)

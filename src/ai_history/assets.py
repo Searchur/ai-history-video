@@ -7,7 +7,8 @@ from pathlib import Path
 
 from PIL import Image
 
-from .config import CLAUDE_DIR, DATA_DIR, IMG_DIR
+from .config import CHAR_DIR, CLAUDE_DIR, DATA_DIR, FONTS_DIR, IMG_DIR
+from .fonts import REQUIRED_FONT_FILES
 
 REQUIRED_DATA_FILES = (
     "milestones.csv",
@@ -16,7 +17,16 @@ REQUIRED_DATA_FILES = (
     "openai_math_families.json",
 )
 
-REQUIRED_CLAUDE_POSES = ("ponder", "breakthrough", "riemann")
+OPTIONAL_CHARACTER_SPRITES = (
+    "chatgpt_awaken.png",
+    "chatgpt_vortex.png",
+    "deepseek_dive.png",
+    "deepseek_strike.png",
+    "gemini_think.png",
+    "gemini_star.png",
+    "claude_open.png",
+    "claude_riemann.png",
+)
 
 
 def ffmpeg_bin() -> str:
@@ -74,15 +84,29 @@ def _verify_image(path: Path) -> str | None:
         return f"invalid ({exc})"
 
 
+def _verify_font(path: Path) -> str | None:
+    if not path.exists():
+        return "missing"
+    if path.stat().st_size < 1024:
+        return "invalid (file too small)"
+    magic = path.read_bytes()[:4]
+    if magic not in (b"\x00\x01\x00\x00", b"OTTO", b"true", b"ttcf"):
+        return f"invalid font header ({magic!r})"
+    return None
+
+
 def audit_assets() -> dict:
-    """Verify that all data, portrait, and historical/paper image assets exist locally."""
+    """Verify that all data, bundled font, and historical/paper image assets exist locally,
+    and report optional custom AI character sprite status in `assets/characters/`."""
     missing_data = [f for f in REQUIRED_DATA_FILES if not (DATA_DIR / f).exists()]
 
-    claude_issues = {}
-    for pose in REQUIRED_CLAUDE_POSES:
-        err = _verify_image(CLAUDE_DIR / f"claude_{pose}.jpg")
+    font_issues = {}
+    for fname in REQUIRED_FONT_FILES:
+        err = _verify_font(FONTS_DIR / fname)
         if err:
-            claude_issues[f"claude_{pose}.jpg"] = err
+            font_issues[fname] = err
+
+    char_present = [f for f in OPTIONAL_CHARACTER_SPRITES if (CHAR_DIR / f).exists()]
 
     era_imgs = required_era_images()
     beat_imgs = required_beat_images()
@@ -97,11 +121,13 @@ def audit_assets() -> dict:
     return {
         "data_total": len(REQUIRED_DATA_FILES),
         "data_missing": missing_data,
-        "claude_total": len(REQUIRED_CLAUDE_POSES),
-        "claude_issues": claude_issues,
+        "fonts_total": len(REQUIRED_FONT_FILES),
+        "font_issues": font_issues,
+        "char_total": len(OPTIONAL_CHARACTER_SPRITES),
+        "char_present": len(char_present),
         "era_total": len(era_imgs),
         "beat_img_total": len(beat_imgs),
         "images_total": len(all_imgs),
         "image_issues": image_issues,
-        "ok": not missing_data and not claude_issues and not image_issues,
+        "ok": not missing_data and not font_issues and not image_issues,
     }

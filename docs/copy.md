@@ -1,7 +1,8 @@
 # AI 发展史｜视频发布文案参考
 
-默认输出视频：`output/ai_history_4k.mp4`（原生 4K 3840×2160，30fps，支持任意自定义配乐）。
-封面：`assets/cover/cover_landscape_4k.jpg`（3840×2160，首帧即封面）。
+正式版输出视频：`output/ai_history_4k60_hdr_YYYYMMDD_HHMMSS.mp4`（原生 4K 3840×2160，60fps CFR，10-bit HEVC HDR10 Rec.2100 PQ，符合 B 站 4K 60 帧 HDR 真彩规范，自动防覆盖，支持任意自定义配乐）。
+测试版输出视频：`output/ai_history_test_720p30_YYYYMMDD_HHMMSS.mp4`（720p 1280×720，30fps SDR，快速审片预览）。
+封面：`output/cover_landscape_4k_YYYYMMDD_HHMMSS.jpg`（统一输出至 `output/` 目录；成片默认直接从 1943 年正片开场，无片头停顿）。
 
 ---
 

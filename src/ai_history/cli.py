@@ -1,12 +1,13 @@
-"""Unified CLI for the AI History procedural video renderer."""
+"""Unified CLI for the AI History procedural video renderer (Bilibili 4K60 HDR10 & 720p30 test)."""
 
 from __future__ import annotations
 
 import argparse
+import datetime
 import os
+import re
 import shutil
 import subprocess
-import sys
 import time
 from multiprocessing import Pool
 from pathlib import Path
@@ -16,26 +17,51 @@ from PIL import Image, ImageDraw
 
 from .assets import audit_assets, ffmpeg_bin
 from .coldopen import build_cold_open
-from .config import COVER_DIR, OUTPUT_DIR, RenderSpec, ensure_dirs
+from .config import OUTPUT_DIR, PROFILES, RenderSpec, ensure_dirs
 from .data_loader import STORY_END_DATE, STORY_START_YEAR
+from .encoding import concat_segments, mux_optional_audio, resolve_codec, video_enc_flags, video_filter_flags
+from .fonts import ensure_fonts_loaded
 from .renderer import frame_bytes, render_cover, render_frame
-from .timeline import BEATS, DURATION, data, story
+from .timeline import BEATS, CUTSCENES, DURATION, EXCUSE, WALL, data, story
+
+_TIMESTAMP_SUFFIX_RE = re.compile(r"_(?:\d{8}_\d{6}|\d{8}|\d{4}-\d{2}-\d{2})$")
 
 
-def _enc_flags(codec: str) -> list[str]:
-    if codec == "nvenc":
-        return ["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "18", "-pix_fmt", "yuv420p"]
-    return ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p"]
+def dated_stem(name: str, *, date_tag: str | None = None, no_date: bool = False) -> str:
+    """Append `_YYYYMMDD_HHMMSS` to an output stem unless disabled or already timestamped."""
+    stem = name[:-4] if name.lower().endswith((".mp4", ".jpg", ".png")) else name
+    if no_date:
+        return stem
+    tag = date_tag or datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    if _TIMESTAMP_SUFFIX_RE.search(stem):
+        return stem
+    return f"{stem}_{tag}"
+
+
+def unique_output_path(path: Path) -> Path:
+    """Guarantee a newly rendered file NEVER overwrites an existing output file."""
+    if not path.exists():
+        return path
+    stem, suffix = path.stem, path.suffix
+    idx = 1
+    while True:
+        cand = path.with_name(f"{stem}_{idx:02d}{suffix}")
+        if not cand.exists():
+            return cand
+        idx += 1
 
 
 def _render_chunk(args: tuple) -> str:
-    a, b, path, orient, res, show_claude, codec = args
-    spec = RenderSpec(orient=orient, res=res, show_claude=show_claude)
+    a, b, path, orient, res, fps, hdr, show_claude, codec = args
+    ensure_fonts_loaded()
+    spec = RenderSpec(orient=orient, res=res, fps=fps, hdr=hdr, show_claude=show_claude)
     n0, n1 = int(round(a * spec.fps)), int(round(b * spec.fps))
     cmd = [
         ffmpeg_bin(), "-loglevel", "error", "-y",
         "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{spec.w}x{spec.h}", "-r", str(spec.fps), "-i", "-",
-        *_enc_flags(codec), path,
+        *video_filter_flags(spec),
+        *video_enc_flags(codec, spec),
+        path,
     ]
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     assert p.stdin is not None
@@ -48,51 +74,72 @@ def _render_chunk(args: tuple) -> str:
     return path
 
 
-def _mux_optional_audio(video: Path, final: Path, dur: float, audio: Path | None) -> None:
-    """Attach a user-supplied music track (auto-looped, faded out, -14 LUFS), or keep video silent."""
-    if audio is None:
-        if video != final:
-            shutil.move(str(video), str(final))
-        return
-    if not audio.exists():
-        raise FileNotFoundError(f"Audio file not found: {audio}")
-    ff = ffmpeg_bin()
-    fade_st = max(0.0, dur - 3.0)
-    subprocess.run(
-        [
-            ff, "-loglevel", "error", "-y",
-            "-i", str(video),
-            "-stream_loop", "-1", "-i", str(audio),
-            "-map", "0:v", "-map", "1:a",
-            "-c:v", "copy",
-            "-af", f"afade=t=out:st={fade_st:.2f}:d=3,loudnorm=I=-14:TP=-1.5:LRA=11",
-            "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
-            "-t", f"{dur:.3f}", "-movflags", "+faststart", str(final),
-        ],
-        check=True,
+def _render_chunks(a: float, b: float, jobs: int, stem: str, spec: RenderSpec, codec: str) -> tuple[list[Path], Path]:
+    chunks_dir = OUTPUT_DIR / "chunks" / stem
+    chunks_dir.mkdir(parents=True, exist_ok=True)
+    # Split on exact frame boundaries so chunks concatenate seamlessly with zero frame drift
+    n_start = int(round(a * spec.fps))
+    n_end = int(round(b * spec.fps))
+    total_frames = max(1, n_end - n_start)
+    n_chunks = max(1, min(jobs, total_frames // max(1, spec.fps * 2) or 1))
+    edges = [n_start + round(i * total_frames / n_chunks) for i in range(n_chunks + 1)]
+    tasks = [
+        (
+            edges[i] / spec.fps,
+            edges[i + 1] / spec.fps,
+            str(chunks_dir / f"part_{i:03d}.mp4"),
+            spec.orient,
+            spec.res,
+            spec.fps,
+            spec.hdr,
+            spec.show_claude,
+            codec,
+        )
+        for i in range(n_chunks)
+        if edges[i + 1] > edges[i]
+    ]
+    enc = resolve_codec(codec, spec)
+    dr_label = "HDR10 (Rec.2100 PQ 10-bit)" if spec.hdr else "SDR (Rec.709 8-bit)"
+    print(
+        f"Rendering {total_frames / spec.fps:.2f}s ({total_frames} frames) at "
+        f"{spec.w}x{spec.h}@{spec.fps}fps {dr_label} ({len(tasks)} chunks, {jobs} workers, {enc})..."
     )
-    if video != final and video.exists():
-        video.unlink()
+    if len(tasks) == 1 or jobs <= 1:
+        parts = [Path(_render_chunk(t)) for t in tasks]
+    else:
+        with Pool(min(jobs, len(tasks))) as pool:
+            parts = [Path(p) for p in pool.map(_render_chunk, tasks)]
+    return parts, chunks_dir
 
 
 def cmd_check(strict: bool = False) -> None:
+    ensure_fonts_loaded()
     d = data()
     audit = audit_assets()
 
     print(
         f"Timeline: {STORY_START_YEAR} -> {STORY_END_DATE.isoformat()} | "
-        f"Milestones: {len(d['rows'])} | Main scenes: {len(BEATS)} | Duration: {DURATION:.2f}s"
+        f"Milestones: {len(d['rows'])} | Main scenes: {len(BEATS)} | Cutscenes: {len(CUTSCENES)} | Duration: {DURATION:.2f}s"
     )
+    print(f"Manuscript Wall & '借过一下。': {WALL[0]:.2f}s -> {EXCUSE[1]:.2f}s")
     print(f"FFmpeg: {ffmpeg_bin()}")
     print(
+        "Profiles: release = 3840x2160 @ 60fps HDR10 HEVC Main10 (Bilibili HDR真彩) | "
+        "test = 1280x720 @ 30fps SDR H.264"
+    )
+    char_mode = f"{audit['char_present']}/{audit['char_total']} PNGs" + (
+        " (+ built-in 4K vector fallback)" if audit["char_present"] < audit["char_total"] else ""
+    )
+    print(
         f"Data files: {audit['data_total'] - len(audit['data_missing'])}/{audit['data_total']} | "
-        f"Portraits: {audit['claude_total'] - len(audit['claude_issues'])}/{audit['claude_total']} | "
+        f"Bundled fonts: {audit['fonts_total'] - len(audit['font_issues'])}/{audit['fonts_total']} | "
+        f"Character sprites: {char_mode} | "
         f"Visual assets: {audit['images_total'] - len(audit['image_issues'])}/{audit['images_total']}"
     )
     if audit["data_missing"]:
         print("Missing data files:", ", ".join(audit["data_missing"]))
-    if audit["claude_issues"]:
-        print("Portrait issues:", audit["claude_issues"])
+    if audit["font_issues"]:
+        print("Bundled font issues:", audit["font_issues"])
     if audit["image_issues"]:
         print("Visual asset issues:")
         for rel, reason in sorted(audit["image_issues"].items()):
@@ -102,16 +149,17 @@ def cmd_check(strict: bool = False) -> None:
     for bt in BEATS:
         need = 1.0 + sum(1 for ch in bt["title"] + bt["desc"] if "\u4e00" <= ch <= "\u9fff") / 5
         show = bt["close"] - bt["open"]
-        cl = f" [Claude:{bt['claude']}]" if bt.get("claude") else ""
-        print(
-            f"{bt['at']:8.2f}s  {bt['year']:9.3f}  win {show:4.1f}s (read {need:4.1f}s)  {bt['title']}{cl}"
-        )
-    print(f"Check complete: {len(BEATS)} scenes, offline assets {'ALL OK' if audit['ok'] else 'INCOMPLETE'}.")
+        print(f"{bt['at']:8.2f}s  {bt['year']:9.3f}  win {show:4.1f}s (read {need:4.1f}s)  {bt['title']}")
+    print("-" * 92)
+    for cs in CUTSCENES:
+        print(f"  [Cutscene] {cs['t0']:7.2f}s -> {cs['t1']:7.2f}s  ({cs['kind']})  {cs['title']}")
+    print(f"Check complete: {len(BEATS)} scenes, {len(CUTSCENES)} cutscenes, offline assets {'ALL OK' if audit['ok'] else 'INCOMPLETE'}.")
     if strict and not audit["ok"]:
-        sys.exit(1)
+        raise SystemExit(1)
 
 
 def cmd_snap(times: list[float], spec: RenderSpec) -> None:
+    ensure_fonts_loaded()
     d = OUTPUT_DIR / f"snaps_{spec.orient}_{spec.res}"
     d.mkdir(parents=True, exist_ok=True)
     thumbs = []
@@ -138,93 +186,96 @@ def cmd_snap(times: list[float], spec: RenderSpec) -> None:
         print(f"Contact sheet: {cs}")
 
 
-def cmd_render(a: float, b: float, jobs: int, name: str, spec: RenderSpec, codec: str, audio: Path | None = None) -> Path:
-    ff = ffmpeg_bin()
+def cmd_render(
+    a: float,
+    b: float,
+    jobs: int,
+    stem: str,
+    spec: RenderSpec,
+    codec: str,
+    *,
+    audio: Path | None = None,
+    audio_bitrate: str = "320k",
+    keep_temp: bool = False,
+) -> Path:
     t0 = time.time()
-    chunks_dir = OUTPUT_DIR / "chunks"
-    chunks_dir.mkdir(parents=True, exist_ok=True)
-    step = max(2.0, (b - a) / jobs)
-    edges = list(np.arange(a, b, step)) + [b]
-    if edges[-1] - edges[-2] < 0.1 and len(edges) > 2:
-        edges.pop(-2)
-    tasks = [
-        (
-            float(edges[i]),
-            float(edges[i + 1]),
-            str(chunks_dir / f"{name}_{i:03d}.mp4"),
-            spec.orient,
-            spec.res,
-            spec.show_claude,
-            codec,
-        )
-        for i in range(len(edges) - 1)
-    ]
-    print(f"Rendering {b - a:.2f}s at {spec.w}x{spec.h}@{spec.fps}fps ({len(tasks)} chunks, {jobs} workers, {codec})...")
-    with Pool(jobs) as pool:
-        parts = pool.map(_render_chunk, tasks)
-
-    lst = chunks_dir / f"{name}.txt"
-    with open(lst, "w", encoding="utf-8") as fh:
-        for p in parts:
-            fh.write(f"file '{Path(p).as_posix()}'\n")
-    video = OUTPUT_DIR / f"{name}_video.mp4"
-    subprocess.run(
-        [ff, "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", "-movflags", "+faststart", str(video)],
-        check=True,
-    )
-    final = OUTPUT_DIR / f"{name}.mp4"
-    _mux_optional_audio(video, final, b - a, audio)
+    final = unique_output_path(OUTPUT_DIR / f"{stem}.mp4")
+    stem_u = final.stem
+    parts, chunks_dir = _render_chunks(a, b, jobs, stem_u, spec, codec)
+    video = OUTPUT_DIR / f"{stem_u}_video.mp4"
+    concat_segments(parts, video, chunks_dir / "concat.txt", codec, spec)
+    mux_optional_audio(video, final, b - a, audio, codec, spec, audio_bitrate=audio_bitrate)
+    if not keep_temp:
+        shutil.rmtree(chunks_dir, ignore_errors=True)
+        try:
+            chunks_dir.parent.rmdir()
+        except OSError:
+            pass
     print(f"Rendered {final} in {time.time() - t0:.1f}s")
     return final
 
 
 def cmd_assemble(
-    name: str,
+    stem: str,
     jobs: int,
     spec: RenderSpec,
     codec: str,
+    *,
     audio: Path | None = None,
-    cold_open: bool = True,
+    audio_bitrate: str = "320k",
+    cold_open: bool = False,
+    keep_temp: bool = False,
 ) -> Path:
-    """Full end-to-end assembly: cover + optional cold open + body -> MP4 (silent or with custom --audio)."""
-    ff = ffmpeg_bin()
-    COVER_DIR.mkdir(parents=True, exist_ok=True)
-    cover_path = COVER_DIR / f"cover_{spec.orient}_{spec.res}.jpg"
+    """Full end-to-end assembly: cover (always saved to output/) + optional cold open + body -> non-overwriting MP4."""
+    t0 = time.time()
+    ensure_fonts_loaded()
+    final_mp4 = unique_output_path(OUTPUT_DIR / f"{stem}.mp4")
+    stem_u = final_mp4.stem
+
+    # Always output cover image cleanly into OUTPUT_DIR (non-overwriting!)
+    cover_path = unique_output_path(OUTPUT_DIR / f"cover_{stem_u}.jpg")
     render_cover(cover_path, spec)
     print(f"Cover: {cover_path}")
 
-    body_name = f"{name}_body"
-    body_mp4 = cmd_render(0.0, DURATION, jobs, body_name, spec, codec, audio=None)
-    final_mp4 = OUTPUT_DIR / f"{name}.mp4"
-
     if not cold_open:
-        _mux_optional_audio(body_mp4, final_mp4, DURATION, audio)
-        print(f"Final video: {final_mp4}")
-        return final_mp4
+        return cmd_render(
+            0.0,
+            DURATION,
+            jobs,
+            stem_u,
+            spec,
+            codec,
+            audio=audio,
+            audio_bitrate=audio_bitrate,
+            keep_temp=keep_temp,
+        )
 
-    cold_mp4 = OUTPUT_DIR / f"{name}_coldopen.mp4"
-    _, cold_len = build_cold_open(cover_path, spec.w, spec.h, cold_mp4)
+    # Align body start to exact frame boundary (~1.367s = beat 0) and render body directly from there
+    # so cold open + body concatenate losslessly with zero re-encoding and 100% HDR10 SEI preserved.
+    body_start = round((41 / 30.0) * spec.fps) / spec.fps
+    parts, chunks_dir = _render_chunks(body_start, DURATION, jobs, stem_u, spec, codec)
+    cold_mp4 = chunks_dir / "coldopen.mp4"
+    _, cold_len = build_cold_open(cover_path, spec, cold_mp4, codec=codec)
 
-    body_start = 41 / 30.0
     total_dur = cold_len + max(0.0, DURATION - body_start)
-    joined_video = OUTPUT_DIR / f"{name}_joined.mp4"
-    subprocess.run(
-        [
-            ff, "-loglevel", "error", "-y",
-            "-i", str(cold_mp4),
-            "-ss", f"{body_start:.6f}", "-i", str(body_mp4),
-            "-filter_complex",
-            "[0:v]fps=30,format=yuv420p,setsar=1[v0];"
-            "[1:v]fps=30,format=yuv420p,setsar=1[v1];"
-            "[v0][v1]concat=n=2:v=1:a=0[v]",
-            "-map", "[v]",
-            *_enc_flags(codec),
-            "-movflags", "+faststart", str(joined_video),
-        ],
-        check=True,
+    joined_video = OUTPUT_DIR / f"{stem_u}_video.mp4"
+    concat_segments([cold_mp4, *parts], joined_video, chunks_dir / "concat.txt", codec, spec)
+    mux_optional_audio(joined_video, final_mp4, total_dur, audio, codec, spec, audio_bitrate=audio_bitrate)
+
+    if not keep_temp:
+        shutil.rmtree(chunks_dir, ignore_errors=True)
+        try:
+            chunks_dir.parent.rmdir()
+        except OSError:
+            pass
+
+    dr_label = "HDR10" if spec.hdr else "SDR"
+    audio_desc = f"with audio: {audio.name} ({audio_bitrate} AAC)" if audio else "silent - ready for any music"
+    print(
+        f"Final video: {final_mp4} "
+        f"({spec.w}x{spec.h}@{spec.fps}fps {dr_label}, {total_dur:.2f}s, {audio_desc}) "
+        f"in {time.time() - t0:.1f}s"
     )
-    _mux_optional_audio(joined_video, final_mp4, total_dur, audio)
-    print(f"Final video: {final_mp4} ({total_dur:.2f}s, {'with audio: ' + audio.name if audio else 'silent - ready for any music'})")
     return final_mp4
 
 
@@ -232,14 +283,24 @@ def main() -> None:
     ensure_dirs()
     ap = argparse.ArgumentParser(
         prog="ai-history",
-        description="Procedural 4K video renderer for AI History (1943–present)",
+        description="Procedural 4K 60fps HDR10 video renderer for AI History (1943–present)",
+    )
+    ap.add_argument(
+        "--profile",
+        choices=["release", "test"],
+        default="release",
+        help="Preset profile: `release` = Bilibili 4K 60fps HDR10 (default), `test` = 720p 30fps SDR",
     )
     ap.add_argument("--orient", choices=["landscape", "portrait"], default="landscape")
-    ap.add_argument("--res", choices=["4k", "1080p", "720p"], default="4k")
+    ap.add_argument("--res", choices=["4k", "1080p", "720p"], default=None, help="Override profile resolution")
+    ap.add_argument("--fps", type=int, default=None, help="Override profile frame rate (e.g. 60 or 30)")
+    dr_grp = ap.add_mutually_exclusive_group()
+    dr_grp.add_argument("--hdr", dest="hdr", action="store_true", default=None, help="Force HDR10 (Rec.2100 PQ 10-bit)")
+    dr_grp.add_argument("--sdr", dest="hdr", action="store_false", help="Force SDR (Rec.709 8-bit)")
     ap.add_argument("--no-claude", action="store_true", help="Hide character portraits and display archival photos instead")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p_chk = sub.add_parser("check", help="Validate local data, visual assets, and timeline scenes")
+    p_chk = sub.add_parser("check", help="Validate local data, bundled fonts, visual assets, and timeline scenes")
     p_chk.add_argument("--strict", action="store_true", help="Exit with code 1 if any asset is missing or invalid")
 
     p_snap = sub.add_parser("snap", help="Render sample frames and a contact sheet")
@@ -248,36 +309,84 @@ def main() -> None:
     p_cov = sub.add_parser("cover", help="Render a cover image")
     p_cov.add_argument("--out", default=None)
 
-    p_ren = sub.add_parser("render", help="Render a time range to MP4 (silent by default, or add --audio)")
+    default_jobs = max(2, min(12, (os.cpu_count() or 8) - 2))
+    codec_choices = ["auto", "x265", "x264", "nvenc", "hevc_nvenc", "h264_nvenc"]
+
+    p_ren = sub.add_parser("render", help="Render a time range to dated MP4 (silent by default, or add --audio)")
     p_ren.add_argument("a", type=float, nargs="?", default=0.0)
     p_ren.add_argument("b", type=float, nargs="?", default=DURATION)
-    p_ren.add_argument("--jobs", type=int, default=max(2, min(12, (os.cpu_count() or 8) - 2)))
-    p_ren.add_argument("--name", default="ai_history_body")
-    p_ren.add_argument("--codec", choices=["x264", "nvenc"], default="x264")
-    p_ren.add_argument("--audio", type=Path, default=None, help="Optional music file (mp3/wav/m4a/flac/ogg) to mix into the video")
+    p_ren.add_argument("--jobs", type=int, default=default_jobs)
+    p_ren.add_argument("--name", default=None, help="Output base name (timestamp `_YYYYMMDD_HHMMSS` is appended automatically)")
+    p_ren.add_argument("--date", default=None, help="Override timestamp suffix (default: local YYYYMMDD_HHMMSS)")
+    p_ren.add_argument("--no-date", action="store_true", help="Do not append date suffix to output filename")
+    p_ren.add_argument("--codec", choices=codec_choices, default="auto")
+    p_ren.add_argument("--audio", type=Path, default=None, help="Optional music file (mp3/wav/m4a/flac/ogg) to mix in")
+    p_ren.add_argument("--keep-temp", action="store_true", help="Keep intermediate chunk files in output/chunks/")
 
-    p_asm = sub.add_parser("assemble", help="Full pipeline: cover + cold open + body -> final MP4")
-    p_asm.add_argument("--jobs", type=int, default=max(2, min(12, (os.cpu_count() or 8) - 2)))
-    p_asm.add_argument("--name", default="ai_history_4k")
-    p_asm.add_argument("--codec", choices=["x264", "nvenc"], default="x264")
-    p_asm.add_argument("--audio", type=Path, default=None, help="Optional music file (mp3/wav/m4a/flac/ogg) to mix into the video")
-    p_asm.add_argument("--no-coldopen", action="store_true", help="Skip the 3s cover intro clip")
+    p_asm = sub.add_parser("assemble", help="Full pipeline: render complete dated final MP4 (starts directly from 1943)")
+    p_asm.add_argument("--jobs", type=int, default=default_jobs)
+    p_asm.add_argument("--name", default=None, help="Output base name (timestamp `_YYYYMMDD_HHMMSS` is appended automatically)")
+    p_asm.add_argument("--date", default=None, help="Override timestamp suffix (default: local YYYYMMDD_HHMMSS)")
+    p_asm.add_argument("--no-date", action="store_true", help="Do not append date suffix to output filename")
+    p_asm.add_argument("--codec", choices=codec_choices, default="auto")
+    p_asm.add_argument("--audio", type=Path, default=None, help="Optional music file (mp3/wav/m4a/flac/ogg) to mix in")
+    p_asm.add_argument("--coldopen", action="store_true", help="Prepend the optional 3s cover intro clip (disabled by default)")
+    p_asm.add_argument("--no-coldopen", action="store_true", help=argparse.SUPPRESS)
+    p_asm.add_argument("--keep-temp", action="store_true", help="Keep intermediate chunk files in output/chunks/")
 
     args = ap.parse_args()
-    spec = RenderSpec(orient=args.orient, res=args.res, show_claude=not args.no_claude)
+    prof = PROFILES[args.profile]
+    spec = RenderSpec.from_profile(
+        args.profile,
+        orient=args.orient,
+        res=args.res,
+        fps=args.fps,
+        hdr=args.hdr,
+        show_claude=not args.no_claude,
+    )
+    audio_bitrate = prof["audio_bitrate"]
 
     if args.cmd == "check":
         cmd_check(strict=args.strict)
     elif args.cmd == "snap":
         cmd_snap(args.times, spec)
     elif args.cmd == "cover":
-        out = Path(args.out) if args.out else COVER_DIR / f"cover_{spec.orient}_{spec.res}.jpg"
+        ensure_fonts_loaded()
+        if args.out:
+            out = Path(args.out)
+        else:
+            cstem = dated_stem(f"cover_{spec.orient}_{spec.res}")
+            out = unique_output_path(OUTPUT_DIR / f"{cstem}.jpg")
+        out.parent.mkdir(parents=True, exist_ok=True)
         render_cover(out, spec)
         print(f"Saved cover: {out}")
     elif args.cmd == "render":
-        cmd_render(args.a, args.b, args.jobs, args.name, spec, args.codec, audio=args.audio)
+        base_name = args.name or f"{prof['default_name']}_clip"
+        stem = dated_stem(base_name, date_tag=args.date, no_date=args.no_date)
+        cmd_render(
+            args.a,
+            args.b,
+            args.jobs,
+            stem,
+            spec,
+            args.codec,
+            audio=args.audio,
+            audio_bitrate=audio_bitrate,
+            keep_temp=args.keep_temp,
+        )
     elif args.cmd == "assemble":
-        cmd_assemble(args.name, args.jobs, spec, args.codec, audio=args.audio, cold_open=not args.no_coldopen)
+        base_name = args.name or prof["default_name"]
+        stem = dated_stem(base_name, date_tag=args.date, no_date=args.no_date)
+        cmd_assemble(
+            stem,
+            args.jobs,
+            spec,
+            args.codec,
+            audio=args.audio,
+            audio_bitrate=audio_bitrate,
+            cold_open=bool(args.coldopen and not args.no_coldopen),
+            keep_temp=args.keep_temp,
+        )
 
 
 if __name__ == "__main__":

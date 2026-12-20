@@ -1,4 +1,7 @@
-"""Music-independent 4K cold open: first frame = cover, gentle visual zoom, smooth flash cut."""
+"""Music-independent cold open: first frame = cover, gentle visual zoom, smooth flash cut.
+
+Supports arbitrary target resolution, frame rate (e.g. 60fps production / 30fps test), and HDR10/SDR.
+"""
 
 from __future__ import annotations
 
@@ -9,27 +12,36 @@ import numpy as np
 from PIL import Image, ImageEnhance
 
 from .assets import ffmpeg_bin
+from .config import RenderSpec
+from .encoding import video_enc_flags, video_filter_flags
 
-FPS = 30
 COLD_OPEN_SECONDS = 3.0
 
 
-def build_cold_open(cover: Path, w: int, h: int, out: Path, duration: float = COLD_OPEN_SECONDS) -> tuple[Path, float]:
-    """Render a clean silent cover intro clip (users can attach any background music via --audio)."""
+def build_cold_open(
+    cover: Path,
+    spec: RenderSpec,
+    out: Path,
+    *,
+    codec: str = "auto",
+    duration: float = COLD_OPEN_SECONDS,
+) -> tuple[Path, float]:
+    """Render a clean silent cover intro clip matching `spec` (resolution, fps, HDR10/SDR, codec)."""
     ff = ffmpeg_bin()
+    w, h, fps = spec.w, spec.h, spec.fps
     base = Image.open(cover).convert("RGB").resize((w, h), Image.LANCZOS)
-    n = max(1, int(round(duration * FPS)))
-    p = subprocess.Popen(
-        [
-            ff, "-loglevel", "error", "-y",
-            "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(FPS), "-i", "-",
-            "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", str(out),
-        ],
-        stdin=subprocess.PIPE,
-    )
+    n = max(1, int(round(duration * fps)))
+    cmd = [
+        ff, "-loglevel", "error", "-y",
+        "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "-",
+        *video_filter_flags(spec),
+        *video_enc_flags(codec, spec),
+        str(out),
+    ]
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     assert p.stdin is not None
     for k in range(n):
-        t = k / FPS
+        t = k / fps
         u = t / duration
         # Smooth documentary push-in (1.00x -> 1.035x) with subtle luminance swell into cut
         ease = u * u * (3.0 - 2.0 * u)
@@ -46,6 +58,6 @@ def build_cold_open(cover: Path, w: int, h: int, out: Path, duration: float = CO
     if p.returncode != 0:
         raise RuntimeError(f"ffmpeg coldopen encode failed ({p.returncode})")
 
-    actual_dur = n / FPS
-    print(f"Cold open: {out} ({actual_dur:.2f}s)")
+    actual_dur = n / fps
+    print(f"Cold open: {out} ({actual_dur:.2f}s @ {w}x{h} {fps}fps {'HDR10' if spec.hdr else 'SDR'})")
     return out, actual_dur

@@ -1,9 +1,8 @@
-"""Project paths, resolution specs (4K / 1080p / 720p), cross-platform fonts, and colour helpers."""
+"""Project paths, resolution/HDR specs (Bilibili 4K60 HDR10 & 720p30 test), bundled fonts, and colour helpers."""
 
 from __future__ import annotations
 
 import os
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,36 +11,79 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "data"
 ASSETS_DIR = ROOT / "assets"
+FONTS_DIR = ASSETS_DIR / "fonts"
+CHAR_DIR = ASSETS_DIR / "characters"
 IMG_DIR = ASSETS_DIR / "images"
 CLAUDE_DIR = ASSETS_DIR / "claude_chan"
 COVER_DIR = ASSETS_DIR / "cover"
 OUTPUT_DIR = ROOT / "output"
 
-# Cross-platform font configuration (Windows / macOS / Linux)
-if sys.platform == "win32":
-    SERIF = "STSong"
-    LATIN = "Times New Roman"
-    MATH_FONT = "Cambria Math"
-elif sys.platform == "darwin":
-    SERIF = "Songti SC"
-    LATIN = "Times New Roman"
-    MATH_FONT = "STIX Two Math"
-else:
-    SERIF = "Noto Serif CJK SC"
-    LATIN = "DejaVu Serif"
-    MATH_FONT = "STIX Two Math"
+# Unified offline bundled fonts in assets/fonts/ (all SIL OFL 1.1; loaded in-process by fonts.py)
+SERIF = "Noto Serif SC"
+LATIN = "STIX Two Text"
+MATH_FONT = "STIX Two Math"
+
+# Bilibili 4K 60fps HDR10 (HDR真彩) technical parameters
+HDR_PEAK_NITS = 400
+HDR_MASTER_DISPLAY = "G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)"
+HDR_MAX_CLL = "400,120"
+BILIBILI_VBV_MAXRATE_KBPS = 45000  # Safely under Bilibili's 60 Mbps ceiling
+BILIBILI_VBV_BUFSIZE_KBPS = 60000
+BILIBILI_AUDIO_RATE = "48000"
+BILIBILI_AUDIO_CHANNELS = "2"
+
+# Render profiles: production (Bilibili 4K 60fps HDR10) vs quick test preview (720p 30fps SDR)
+PROFILES = {
+    "release": {
+        "res": "4k",
+        "fps": 60,
+        "hdr": True,
+        "codec": "x265",
+        "audio_bitrate": "320k",
+        "default_name": "ai_history_4k60_hdr",
+    },
+    "test": {
+        "res": "720p",
+        "fps": 30,
+        "hdr": False,
+        "codec": "x264",
+        "audio_bitrate": "192k",
+        "default_name": "ai_history_test_720p30",
+    },
+}
 
 
 @dataclass(frozen=True)
 class RenderSpec:
-    """Target output geometry. All layout math operates in logical 1080p coordinates,
+    """Target output geometry & dynamic range. All layout math operates in logical 1080p coordinates,
     while Cairo vector drawing, glow text, math formulas, viz surfaces, and portraits
     are rasterized natively at `scale` (2.0 = native 4K 3840x2160)."""
 
     orient: str = "landscape"  # "landscape" | "portrait"
     res: str = "4k"  # "4k" | "1080p" | "720p"
-    fps: int = 30
+    fps: int = 60
+    hdr: bool = True  # True: Rec.2100 PQ 10-bit HDR10 (Bilibili HDR真彩); False: Rec.709 8-bit SDR
     show_claude: bool = True
+
+    @classmethod
+    def from_profile(
+        cls,
+        profile: str = "release",
+        *,
+        orient: str = "landscape",
+        res: str | None = None,
+        fps: int | None = None,
+        hdr: bool | None = None,
+        show_claude: bool = True,
+    ) -> "RenderSpec":
+        p = PROFILES[profile]
+        return cls(
+            orient=orient,
+            res=p["res"] if res is None else res,
+            fps=p["fps"] if fps is None else fps,
+            hdr=p["hdr"] if hdr is None else hdr,
+            show_claude=show_claude,
+        )
 
     @property
     def scale(self) -> float:
@@ -130,5 +172,5 @@ def ease_in(x: float) -> float:
 
 
 def ensure_dirs() -> None:
-    for d in (DATA_DIR, IMG_DIR, CLAUDE_DIR, COVER_DIR, OUTPUT_DIR):
+    for d in (DATA_DIR, FONTS_DIR, CHAR_DIR, IMG_DIR, CLAUDE_DIR, COVER_DIR, OUTPUT_DIR):
         os.makedirs(d, exist_ok=True)
