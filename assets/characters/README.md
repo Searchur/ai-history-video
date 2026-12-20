@@ -22,3 +22,4 @@ All 8 transparent RGBA character sprites in this folder are extracted 1:1 from t
 | **Gemini AlphaGenome (2026.01)** | `gemini_think.png` | `gemini_star.png` | `设定图/10_Gemini娘` (`A02_左侧` / `A01_正面`) |
 | **ChatGPT Navier–Stokes (2026.09)** | `chatgpt_vortex.png` | `chatgpt_awaken.png` | `设定图/02_GPT娘_白龙娘` (`A02_左侧` 镜像 / `A01_正面`) |
 | **Claude 黎曼猜想 (2026.11)** | `claude_open.png` | `claude_riemann.png` | `设定图/11_Claude娘_Anthropic` (`A02_左侧` / `A01_正面`) |
+| **ChatGPT BSD 猜想与 12 月浪潮 (2026.12)** | `chatgpt_vortex.png` | `chatgpt_awaken.png` | `设定图/02_GPT娘_白龙娘` (`A02_左侧` 镜像 / `A01_正面`) |

@@ -1097,7 +1097,7 @@ def frame_bytes(t: float, spec: RenderSpec) -> bytes:
 
 
 def render_cover(out_path, spec: RenderSpec) -> None:
-    """Render a native 4K cover directly from the overview frame + title (and optional character sprite)."""
+    """Render a clean native 4K cover directly from the overview frame + title (no character sprite)."""
     from PIL import Image
 
     # Take the clean overview frame with all landmarks fully visible, closing text hidden
@@ -1108,31 +1108,9 @@ def render_cover(out_path, spec: RenderSpec) -> None:
     W, H = spec.logical_w, spec.logical_h
     ctx.scale(sc, sc)
 
-    # Authentic Terracotta-Orange Miss Claude (CC BY-NC-SA 4.0) standing cleanly above 1958 landmark
-    has_char = False
-    if spec.show_claude and spec.orient == "landscape":
-        csurf = load_character_sprite("claude_riemann.png", int(260 * sc), int(392 * sc))
-        if csurf is not None:
-            has_char = True
-            pw, ph = csurf.get_width() / sc, csurf.get_height() / sc
-            ctx.save()
-            ctx.translate(82 + pw * 0.5, 18 + ph * 0.5)
-            ctx.scale(0.76, 0.92)
-            ctx.translate(-256, -256)
-            ctx.set_source_surface(glow_surface("#e88a68"), 0, 0)
-            ctx.paint_with_alpha(0.28)
-            ctx.restore()
-            ctx.save()
-            ctx.translate(82, 18)
-            ctx.scale(1.0 / sc, 1.0 / sc)
-            ctx.set_source_surface(csurf, 0, 0)
-            ctx.get_source().set_filter(cairo.FILTER_GOOD)
-            ctx.paint_with_alpha(0.96)
-            ctx.restore()
-
-    # Main cover title
+    # Main cover title (clean documentary composition, zero AI character on cover)
     if spec.orient == "landscape":
-        tx = 355 if has_char else 110
+        tx = 110
         gt1 = glow_text("AI 发展史", 112, GOLD_HEX, True, sc)
         paint_glow_text(ctx, gt1, tx, 175 - gt1[3], 1.0)
         gt2 = glow_text(f"79 年 vs {DAYS_SINCE_GPT35} 天 · 时间正在加速", 44, "#efe3c6", True, sc)

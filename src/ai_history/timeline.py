@@ -401,10 +401,11 @@ _POST_SPECS = [
         4.1, 2026.966, "《Science》年度第一 & BSD", "BSD 猜想 & Science 年度第一 · 2026.12",
         "《Science》将 AI 变革科研评为年度头号突破；OpenAI 再发 893 页 BSD 秩猜想证明",
         dict(viz="bsd", first="生命科学、具身智能、工程与数学全面共振，人类迈入 AI 科学新纪元",
-             story="BSD 领导系数与同行评审仍在进行；历史曲线仍在加速向上",
+             story="BSD 领导系数与同行评审仍在进行；同日附带 Tate–Shafarevich 等多篇证明",
              major=280, cat="年度里程碑",
              echo=[(2026.075, "AlphaGenome"), (2026.690, "Navier–Stokes"), (2026.886, "黎曼猜想")]),
-        None,
+        dict(dur=4.0, kind="chatgpt_bsd", badge="MILLENNIUM FINALE · ChatGPT 白龙娘",
+             title="BSD 秩猜想 · 椭圆曲线与 12 月证明浪潮", accent="#f5d282"),
     ),
 ]
 
