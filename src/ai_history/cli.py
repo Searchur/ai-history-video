@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 from multiprocessing import Pool
 from pathlib import Path
@@ -51,11 +52,10 @@ def unique_output_path(path: Path) -> Path:
         idx += 1
 
 
-def _render_chunk(args: tuple) -> str:
-    a, b, path, orient, res, fps, hdr, show_claude, codec = args
+def _render_chunk(args: tuple) -> tuple[Path, int]:
+    n0, n1, path, orient, res, fps, hdr, show_claude, codec = args
     ensure_fonts_loaded()
     spec = RenderSpec(orient=orient, res=res, fps=fps, hdr=hdr, show_claude=show_claude)
-    n0, n1 = int(round(a * spec.fps)), int(round(b * spec.fps))
     cmd = [
         ffmpeg_bin(), "-loglevel", "error", "-y",
         "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{spec.w}x{spec.h}", "-r", str(spec.fps), "-i", "-",
@@ -71,22 +71,26 @@ def _render_chunk(args: tuple) -> str:
     p.wait()
     if p.returncode != 0:
         raise RuntimeError(f"Chunk encode failed ({p.returncode}) for {path}")
-    return path
+    return Path(path), n1 - n0
 
 
-def _render_chunks(a: float, b: float, jobs: int, stem: str, spec: RenderSpec, codec: str) -> tuple[list[Path], Path]:
-    chunks_dir = OUTPUT_DIR / "chunks" / stem
-    chunks_dir.mkdir(parents=True, exist_ok=True)
+def _render_chunks(
+    a: float, b: float, jobs: int, stem: str, spec: RenderSpec, codec: str
+) -> tuple[list[tuple[Path, int]], Path]:
     # Split on exact frame boundaries so chunks concatenate seamlessly with zero frame drift
     n_start = int(round(a * spec.fps))
     n_end = int(round(b * spec.fps))
-    total_frames = max(1, n_end - n_start)
+    total_frames = n_end - n_start
+    if total_frames < 1:
+        raise ValueError("Render range must contain at least one frame")
+    chunks_dir = OUTPUT_DIR / "chunks" / stem
+    chunks_dir.mkdir(parents=True, exist_ok=True)
     n_chunks = max(1, min(jobs, total_frames // max(1, spec.fps * 2) or 1))
     edges = [n_start + round(i * total_frames / n_chunks) for i in range(n_chunks + 1)]
     tasks = [
         (
-            edges[i] / spec.fps,
-            edges[i + 1] / spec.fps,
+            edges[i],
+            edges[i + 1],
             str(chunks_dir / f"part_{i:03d}.mp4"),
             spec.orient,
             spec.res,
@@ -105,10 +109,10 @@ def _render_chunks(a: float, b: float, jobs: int, stem: str, spec: RenderSpec, c
         f"{spec.w}x{spec.h}@{spec.fps}fps {dr_label} ({len(tasks)} chunks, {jobs} workers, {enc})..."
     )
     if len(tasks) == 1 or jobs <= 1:
-        parts = [Path(_render_chunk(t)) for t in tasks]
+        parts = [_render_chunk(t) for t in tasks]
     else:
         with Pool(min(jobs, len(tasks))) as pool:
-            parts = [Path(p) for p in pool.map(_render_chunk, tasks)]
+            parts = pool.map(_render_chunk, tasks)
     return parts, chunks_dir
 
 
@@ -121,14 +125,14 @@ def cmd_check(strict: bool = False) -> None:
         f"Timeline: {STORY_START_YEAR} -> {STORY_END_DATE.isoformat()} | "
         f"Milestones: {len(d['rows'])} | Main scenes: {len(BEATS)} | Cutscenes: {len(CUTSCENES)} | Duration: {DURATION:.2f}s"
     )
-    print(f"Manuscript Wall & '借过一下。': {WALL[0]:.2f}s -> {EXCUSE[1]:.2f}s")
+    print(f"October manuscript catalogue: {WALL[0]:.2f}s -> {EXCUSE[1]:.2f}s")
     print(f"FFmpeg: {ffmpeg_bin()}")
     print(
         "Profiles: release = 3840x2160 @ 60fps HDR10 HEVC Main10 (Bilibili HDR真彩) | "
         "test = 1280x720 @ 30fps SDR H.264"
     )
     char_mode = f"{audit['char_present']}/{audit['char_total']} PNGs" + (
-        " (+ built-in 4K vector fallback)" if audit["char_present"] < audit["char_total"] else ""
+        " (diagrams remain visible without portraits)" if audit["char_present"] < audit["char_total"] else ""
     )
     print(
         f"Data files: {audit['data_total'] - len(audit['data_missing'])}/{audit['data_total']} | "
@@ -140,6 +144,8 @@ def cmd_check(strict: bool = False) -> None:
         print("Missing data files:", ", ".join(audit["data_missing"]))
     if audit["font_issues"]:
         print("Bundled font issues:", audit["font_issues"])
+    if audit["char_issues"]:
+        print("Invalid character sprites:", audit["char_issues"])
     if audit["image_issues"]:
         print("Visual asset issues:")
         for rel, reason in sorted(audit["image_issues"].items()):
@@ -149,7 +155,7 @@ def cmd_check(strict: bool = False) -> None:
     for bt in BEATS:
         need = 1.0 + sum(1 for ch in bt["title"] + bt["desc"] if "\u4e00" <= ch <= "\u9fff") / 5
         show = bt["close"] - bt["open"]
-        print(f"{bt['at']:8.2f}s  {bt['year']:9.3f}  win {show:4.1f}s (read {need:4.1f}s)  {bt['title']}")
+        print(f"{bt['at']:8.2f}s  {bt['date']:>10}  win {show:4.1f}s (read {need:4.1f}s)  {bt['title']}")
     print("-" * 92)
     for cs in CUTSCENES:
         print(f"  [Cutscene] {cs['t0']:7.2f}s -> {cs['t1']:7.2f}s  ({cs['kind']})  {cs['title']}")
@@ -203,8 +209,8 @@ def cmd_render(
     stem_u = final.stem
     parts, chunks_dir = _render_chunks(a, b, jobs, stem_u, spec, codec)
     video = OUTPUT_DIR / f"{stem_u}_video.mp4"
-    concat_segments(parts, video, chunks_dir / "concat.txt", codec, spec)
-    mux_optional_audio(video, final, b - a, audio, codec, spec, audio_bitrate=audio_bitrate)
+    duration = concat_segments(parts, video, chunks_dir / "concat.txt", codec, spec)
+    mux_optional_audio(video, final, duration, audio, codec, spec, audio_bitrate=audio_bitrate)
     if not keep_temp:
         shutil.rmtree(chunks_dir, ignore_errors=True)
         try:
@@ -250,16 +256,15 @@ def cmd_assemble(
             keep_temp=keep_temp,
         )
 
-    # Align body start to exact frame boundary (~1.367s = beat 0) and render body directly from there
-    # so cold open + body concatenate losslessly with zero re-encoding and 100% HDR10 SEI preserved.
-    body_start = round((41 / 30.0) * spec.fps) / spec.fps
+    # The optional cover precedes the entire first card.
+    body_start = 0.
     parts, chunks_dir = _render_chunks(body_start, DURATION, jobs, stem_u, spec, codec)
     cold_mp4 = chunks_dir / "coldopen.mp4"
     _, cold_len = build_cold_open(cover_path, spec, cold_mp4, codec=codec)
 
-    total_dur = cold_len + max(0.0, DURATION - body_start)
     joined_video = OUTPUT_DIR / f"{stem_u}_video.mp4"
-    concat_segments([cold_mp4, *parts], joined_video, chunks_dir / "concat.txt", codec, spec)
+    intro = (cold_mp4, round(cold_len * spec.fps))
+    total_dur = concat_segments([intro, *parts], joined_video, chunks_dir / "concat.txt", codec, spec)
     mux_optional_audio(joined_video, final_mp4, total_dur, audio, codec, spec, audio_bitrate=audio_bitrate)
 
     if not keep_temp:
@@ -280,6 +285,9 @@ def cmd_assemble(
 
 
 def main() -> None:
+    # Redirected Windows terminals may default to GBK, which lacks e.g. ő.
+    if hasattr(sys.stdout, "reconfigure") and not sys.stdout.isatty():
+        sys.stdout.reconfigure(encoding="utf-8")
     ensure_dirs()
     ap = argparse.ArgumentParser(
         prog="ai-history",
@@ -297,7 +305,7 @@ def main() -> None:
     dr_grp = ap.add_mutually_exclusive_group()
     dr_grp.add_argument("--hdr", dest="hdr", action="store_true", default=None, help="Force HDR10 (Rec.2100 PQ 10-bit)")
     dr_grp.add_argument("--sdr", dest="hdr", action="store_false", help="Force SDR (Rec.709 8-bit)")
-    ap.add_argument("--no-claude", action="store_true", help="Hide character portraits and display archival photos instead")
+    ap.add_argument("--no-claude", action="store_true", help="Hide character portraits and centre the animated diagrams")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p_chk = sub.add_parser("check", help="Validate local data, bundled fonts, visual assets, and timeline scenes")

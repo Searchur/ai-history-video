@@ -91,11 +91,11 @@ def streak_surface(hexcol: str) -> cairo.ImageSurface:
 
 
 ERAS = [
-    (1943, 1979.5, "eniac.jpg", 0.085, 3.5, "tubes"),
-    (1979.5, 1993.5, "symbolics_lisp_chm.jpg", 0.12, 4.0, "lisp"),
-    (1993.5, 2011.8, "sun_e3000_cluster.jpg", 0.11, 4.0, "rack"),
-    (2011.8, 2019.5, "gpu_gtx1060_rear.jpg", 0.10, 9.0, "gpu"),
-    (2019.5, 9999, "wmf_servers_2012.jpg", 0.10, 5.0, "lattice"),
+    (1942, 1979.5, "eniac.jpg", 0.14, 1.8, "tubes"),
+    (1979.5, 1993.5, "symbolics_lisp_chm.jpg", 0.14, 2.0, "lisp"),
+    (1993.5, 2016.55, "sun_e3000_cluster.jpg", 0.105, 2.1, "rack"),
+    (2016.55, 2019.5, "gpu_gtx1060_rear.jpg", 0.125, 2.5, "gpu"),
+    (2019.5, 9999, "wmf_servers_2012.jpg", 0.091, 2.0, "lattice"),
 ]
 
 
@@ -183,9 +183,9 @@ def photo_surface(name: str, max_w: int = 440, max_h: int = 520, mono: bool = Fa
     im.thumbnail((max_w, max_h), Image.LANCZOS)
     A = np.asarray(im, float) / 255.0
     g = A.mean(axis=2, keepdims=True)
-    A = g * np.array([1.0, 0.95, 0.86]) if mono else mix(A, g, 0.45)
+    A = g * np.array([1.0, 0.98, 0.93]) if mono else mix(A, g, 0.08)
     A = 0.08 + 0.86 * A
-    A = A * np.array([0.8, 0.88, 1.0]) * 0.8 if cold else A * np.array([1.0, 0.95, 0.86])
+    A = A * np.array([0.8, 0.88, 1.0]) * 0.8 if cold else A * np.array([1.0, 0.985, 0.95])
     h, w = A.shape[:2]
     pad = 40
     rgb = np.zeros((h + 2 * pad, w + 2 * pad, 3))

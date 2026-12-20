@@ -107,6 +107,11 @@ def audit_assets() -> dict:
             font_issues[fname] = err
 
     char_present = [f for f in OPTIONAL_CHARACTER_SPRITES if (CHAR_DIR / f).exists()]
+    char_issues = {}
+    for name in char_present:
+        error = _verify_image(CHAR_DIR / name)
+        if error:
+            char_issues[name] = error
 
     era_imgs = required_era_images()
     beat_imgs = required_beat_images()
@@ -124,10 +129,11 @@ def audit_assets() -> dict:
         "fonts_total": len(REQUIRED_FONT_FILES),
         "font_issues": font_issues,
         "char_total": len(OPTIONAL_CHARACTER_SPRITES),
+        "char_issues": char_issues,
         "char_present": len(char_present),
         "era_total": len(era_imgs),
         "beat_img_total": len(beat_imgs),
         "images_total": len(all_imgs),
         "image_issues": image_issues,
-        "ok": not missing_data and not font_issues and not image_issues,
+        "ok": not missing_data and not font_issues and not image_issues and not char_issues,
     }

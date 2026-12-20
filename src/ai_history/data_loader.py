@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 import csv
 import datetime
 import json
@@ -15,7 +16,7 @@ from .config import DATA_DIR, smooth
 
 SETBACK_GAIN = 3.0
 STORY_START_YEAR = 1943
-GPT35_DATE = datetime.date(2022, 11, 30)
+CHATGPT_DATE = datetime.date(2022, 11, 30)
 
 
 def parse_date(d: str) -> datetime.date:
@@ -28,19 +29,15 @@ def parse_date(d: str) -> datetime.date:
 
 
 def date_to_year(d: str) -> float:
-    p = [int(x) for x in d.split("-")]
-    if len(p) == 1:
-        return p[0] + 0.5
-    if len(p) == 2:
-        return p[0] + (p[1] - 0.5) / 12
-    dt = datetime.date(p[0], p[1], p[2])
-    doy = (dt - datetime.date(p[0], 1, 1)).days
-    return p[0] + (doy + 0.5) / 365.0
+    """Use the midpoint of the date so interpolation noise never changes its day."""
+    dt = parse_date(d)
+    doy = (dt - dt.replace(month=1, day=1)).days
+    return dt.year + (doy + 0.5) / (366 if calendar.isleap(dt.year) else 365)
 
 
 def _detect_story_end_date() -> datetime.date:
     """Derive timeline end date dynamically from the latest milestone in data/milestones.csv."""
-    latest = datetime.date(2026, 1, 1)
+    latest = datetime.date(STORY_START_YEAR, 1, 1)
     path = DATA_DIR / "milestones.csv"
     if path.exists():
         with open(path, encoding="utf-8") as fh:
@@ -48,33 +45,33 @@ def _detect_story_end_date() -> datetime.date:
                 dt = parse_date(r["date"])
                 if dt > latest:
                     latest = dt
-    return latest + datetime.timedelta(days=1)
+    return latest
 
 
 STORY_END_DATE = _detect_story_end_date()
 STORY_END = date_to_year(STORY_END_DATE.isoformat())
-GPT35 = date_to_year(GPT35_DATE.isoformat())
-DAYS_SINCE_GPT35 = (STORY_END_DATE - GPT35_DATE).days
+CHATGPT = date_to_year(CHATGPT_DATE.isoformat())
+DAYS_SINCE_CHATGPT = (STORY_END_DATE - CHATGPT_DATE).days
 GRID = np.arange(1940.0, float(STORY_END_DATE.year + 2), 0.005)
 
 
 def date_label(t: float) -> datetime.date:
-    y = int(math.floor(t + 1e-9))
-    return datetime.date(y, 1, 1) + datetime.timedelta(days=int((t - y) * 365))
+    y = math.floor(t)
+    return datetime.date(y, 1, 1) + datetime.timedelta(days=int((t - y) * (366 if calendar.isleap(y) else 365)))
 
 
 def clock_str(T: float) -> tuple[str, int]:
-    y = int(math.floor(T + 1e-6))
+    d = date_label(T)
+    y = d.year
     if T < 2023:
         return str(y), 150
-    d = datetime.date(y, 1, 1) + datetime.timedelta(days=int((T - y) * 365))
     if T < 2026:
         return f"{y}.{d.month:02d}", 140
     return f"{y}.{d.month:02d}.{d.day:02d}", 112
 
 
 def countdown_days(T: float) -> int:
-    return max(0, (GPT35_DATE - date_label(T)).days)
+    return max(0, (CHATGPT_DATE - date_label(T)).days)
 
 
 def winter_amount(t: float) -> float:

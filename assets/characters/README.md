@@ -16,10 +16,10 @@ All 8 transparent RGBA character sprites in this folder are extracted 1:1 from t
 
 | Cutscene | Pose A (Setup / Approach) | Pose B (Climax / Reveal) | Source Sheet (`lmy414/ai-chan-sheets`) |
 | --- | --- | --- | --- |
-| **ChatGPT 上线 (2022.11)** | `chatgpt_awaken.png` | `chatgpt_awaken.png` | `设定图/02_GPT娘_白龙娘` (`A01_三视图_正面`) |
-| **DeepSeek-R1 破壁 (2025.01)** | `deepseek_dive.png` | `deepseek_strike.png` | `设定图/03_DeepSeek娘_鲸鱼娘` (`A02_左侧` 镜像 / `A01_正面`) |
-| **Gemini IMO 金牌 (2025.07)** | `gemini_think.png` | `gemini_star.png` | `设定图/10_Gemini娘` (`A02_左侧` / `A01_正面`) |
-| **Gemini AlphaGenome (2026.01)** | `gemini_think.png` | `gemini_star.png` | `设定图/10_Gemini娘` (`A02_左侧` / `A01_正面`) |
+| **ChatGPT 对话写作 (2022.11)** | `chatgpt_vortex.png` | `chatgpt_awaken.png` | `设定图/02_GPT娘_白龙娘` (`A02_侧面` / `A01_正面`) |
+| **DeepSeek-R1 算24点 (2025.01)** | `deepseek_dive.png` | `deepseek_strike.png` | `设定图/03_DeepSeek娘_鲸鱼娘` (`A02_左侧` 镜像 / `A01_正面`) |
+| **Gemini IMO 金牌水平 (2025.07)** | `gemini_think.png` | `gemini_star.png` | `设定图/10_Gemini娘` (`A02_左侧` / `A01_正面`) |
+| **AlphaGenome 调控预测示意 (2026.01)** | `gemini_think.png` | `gemini_star.png` | `设定图/10_Gemini娘` (`A02_左侧` / `A01_正面`) |
 | **ChatGPT Navier–Stokes (2026.09)** | `chatgpt_vortex.png` | `chatgpt_awaken.png` | `设定图/02_GPT娘_白龙娘` (`A02_左侧` 镜像 / `A01_正面`) |
 | **Claude 黎曼猜想 (2026.11)** | `claude_open.png` | `claude_riemann.png` | `设定图/11_Claude娘_Anthropic` (`A02_左侧` / `A01_正面`) |
-| **ChatGPT BSD 猜想与 12 月浪潮 (2026.12)** | `chatgpt_vortex.png` | `chatgpt_awaken.png` | `设定图/02_GPT娘_白龙娘` (`A02_左侧` 镜像 / `A01_正面`) |
+| **OpenAI BSD 秩猜想手稿 (2026.12)** | `chatgpt_vortex.png` | `chatgpt_awaken.png` | `设定图/02_GPT娘_白龙娘` (`A02_左侧` 镜像 / `A01_正面`) |

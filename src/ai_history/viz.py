@@ -9,21 +9,21 @@ import numpy as np
 
 from .config import LATIN, MATH_FONT, SERIF, hx, mix, smooth
 from .fonts import set_font
-from .graphics import diffusion_arrays, surf_from
+from .graphics import diffusion_arrays, surf_from, text
 
 VS = 470  # Logical drawing canvas size; rendered at VS * scale (940x940 in 4K)
 
 BARS = {
-    "gpt4": dict(unit="模拟律师考试：超过多少考生", vmax=100, items=[("GPT-3.5", 10, "约 10%"), ("GPT-4", 90, "约 90%")]),
-    "o1": dict(unit="AIME 2024 数学竞赛正确率", vmax=100, items=[("GPT-4o", 12, "12%"), ("o1", 74, "74%")]),
-    "r1": dict(unit="每百万输出 token 的价格", vmax=60, items=[("o1", 60, "$60"), ("R1", 2.19, "$2.19")]),
-    "turing": dict(unit="三方对话测试：被当成真人的比例", vmax=100, ref=(50, "随机猜 50%"),
+    "gpt4": dict(unit="模拟律师考试 · 成绩百分位", vmax=100, items=[("GPT-3.5", 10, "约 10%"), ("GPT-4", 90, "约 90%")]),
+    "o1": dict(unit="AIME 2024 · 单次答题正确率", vmax=100, items=[("GPT-4o", 12, "12%"), ("o1", 74, "74%")]),
+    "r1": dict(unit="AIME 2024 · 单次答题正确率", vmax=100, items=[("DeepSeek-V3", 39.2, "39.2%"), ("R1", 79.8, "79.8%")]),
+    "turing": dict(unit="三方测试 · 被选为真人的比例", vmax=100, ref=(50, "随机猜 50%"),
                    items=[("ELIZA", 23, "23%"), ("GPT-4.5", 73, "73%")]),
     "imo": dict(unit="国际数学奥赛得分（满分 42）", vmax=42, ref=(35, "2025 金牌线"),
-                items=[("2024 银牌", 28, "28"), ("2025 金牌", 35, "35")]),
+                items=[("2024年", 28, "28"), ("2025年", 35, "35")]),
     "icpc": dict(unit="ICPC 2025 世界总决赛（共 12 题）", vmax=12,
                  items=[("Gemini", 10, "10"), ("人类最佳", 11, "11"), ("OpenAI", 12, "12")]),
-    "gpt54": dict(unit="OSWorld 电脑操作测试", vmax=100, ref=(72.4, "人类 72.4%"),
+    "gpt54": dict(unit="OSWorld-Verified · 成功率", vmax=100, ref=(72.4, "人类 72.4%"),
                   items=[("GPT-5.2", 47.3, "47.3%"), ("GPT-5.4", 75.0, "75.0%")]),
 }
 
@@ -44,6 +44,11 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         ctx.move_to(x0, y0)
         ctx.line_to(x1, y1)
         ctx.stroke()
+
+    gold, blue = hx("#ffcc73"), hx("#87d9d9")
+
+    def caption(s, x, y, size=30, color=col, a=1):
+        text(ctx, s, x, y, size, color, a, align="center")
 
     if kind in ("neuron", "perceptron"):
         ins = [(S * 0.16, S * (0.22 + 0.19 * i)) for i in range(4)]
@@ -105,18 +110,67 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
             line(x, y, nx, ny, 4, 0.9 * k)
             x, y = nx, ny
 
+    elif kind == "workshop":
+        # Themes in the proposal, connected as they enter the discussion.
+        for i, topic in enumerate(("语言", "学习", "抽象", "推理")):
+            th = i * math.pi / 2 + .16 * math.sin(tt)
+            dx, dy = math.cos(th), math.sin(th)
+            k = float(smooth((tt - .32*i) / .8))
+            line(235+dx*97, 235+dy*54, 235+dx*(97+75*k), 235+dy*(54+76*k), 2, k*.7, gold)
+            caption(topic, 235+dx*214, 246+dy*169, 32, col, k)
+        caption("人工智能", 235, 249, 42, gold)
+
     elif kind == "chat":
-        for i in range(4):
-            vis = smooth(tt * 1.1 - i * 0.9)
-            left = i % 2 == 0
-            w = S * (0.55 if left else 0.45) * vis
-            x = S * 0.1 if left else S * 0.9 - w
-            y = S * (0.15 + 0.2 * i)
-            ctx.set_source_rgba(r, g, b, 0.18 if left else 0.4)
-            ctx.rectangle(x, y, w, S * 0.11); ctx.fill()
-            for k in range(3):
-                ctx.set_source_rgba(r, g, b, 0.75)
-                ctx.rectangle(x + 12, y + 12 + k * 14, max(0.0, w - 24) * (0.9 - 0.25 * k), 5); ctx.fill()
+        for i, (speaker, sentence) in enumerate((("访客", "我总是担心考试。"), ("ELIZA", "为什么担心考试？"))):
+            k = float(smooth((tt - 1.7*i)/1.15))
+            y = 96 + i*197
+            text(ctx, speaker, 20, y, 29, blue if i else gold, min(1,k*5))
+            text(ctx, sentence[:round(k*len(sentence))], 20, y+68, 44, col)
+            if k > .94:
+                line(20+3*44, y+83, 20+7*44, y+83, 3, 1, gold)
+        caption("模板对话示意", 235, 451, 23, col, .72)
+
+    elif kind == "sort":
+        # Example sorting stages. The paths preserve item identity.
+        rows = [(4, 2, 1, 3), (2, 4, 1, 3), (2, 1, 4, 3), (1, 2, 3, 4)]
+        for j in range(3):
+            a = float(smooth((tt-.4-j*.68)/.64))
+            for i,val in enumerate(rows[j]):
+                x, y = 52+i*122, 69+j*115
+                x1 = 52+rows[j+1].index(val)*122
+                color = gold if x != x1 else blue
+                line(x, y+20, mix(x, x1, a), y+20+54*a, 3, .68*a, color)
+                dot(mix(x, x1, a), y+20+54*a, 4, a, color)
+        for j,row in enumerate(rows):
+            k = float(smooth((tt-.68*j)/.42))
+            for i,val in enumerate(row):
+                caption(str(val), 52+i*122, 69+j*115, 44, gold if j==3 else col, k)
+
+    elif kind in ("multimodal", "tools"):
+        sources = ("文字", "图像", "音频") if kind=="multimodal" else ("文件", "日历", "数据库")
+        for i, label_ in enumerate(sources):
+            y = 92+i*143
+            k = float(smooth((tt - i*.23)/.5))
+            caption(label_, 39, y+10, 28, col, k)
+            for j in range(14):
+                x = 95 + j*6
+                v = 11+22*math.sin(j*.49+tt*3)**2
+                if i == 1:
+                    for k_ in range(7):
+                        dot(x, y+7*(k_-3), 2.6, k*(.95 if k_ >= 3+2*math.cos(j*.5) else .25), gold)
+                elif i == 2:
+                    line(x, y-v, x, y+v, 3, k*.9, blue)
+                elif j < 4:
+                    line(95, y-21+j*13, 170-10*(j%3), y-21+j*13, 4, .8*k)
+            line(193, y, 340, 235, 2, k*.5)
+            f = (tt*.62+i*.33)%1
+            dot(193+147*f, mix(y,235,f), 6, k, gold)
+        ctx.arc(405,235,68,0,math.tau)
+        ctx.set_source_rgba(*blue,.22)
+        ctx.fill()
+        caption("理解" if kind=="multimodal" else "MCP", 405, 247, 37, blue)
+        if kind=="tools":
+            caption("连接获准访问的资源", 235, 454, 25)
 
     elif kind == "rules":
         cols = [S * 0.18, S * 0.5, S * 0.82]
@@ -186,18 +240,51 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
                         line(x, y, x + S * 0.15, S * (0.24 + 0.13 * j + 0.065 * ((l + 1) % 2)), 1, 0.2)
 
     elif kind == "mosaic":
-        n, cell = 7, S * 0.115
-        filled = int(tt * 14)
-        tones = np.random.default_rng(9).uniform(0.25, 0.9, n * n)
-        for q_ in range(min(filled, n * n)):
-            i, j = q_ % n, q_ // n
-            ctx.set_source_rgba(r, g, b, 0.18 + 0.5 * tones[q_])
-            ctx.rectangle(S * 0.06 + i * cell, S * 0.08 + j * cell, cell - 5, cell - 5); ctx.fill()
-        if filled > n * n:
-            for q_ in (3, 17, 30, 44):
-                i, j = q_ % n, q_ // n
-                ctx.set_source_rgba(r, g, b, 1.0); ctx.set_line_width(3)
-                ctx.rectangle(S * 0.06 + i * cell - 3, S * 0.08 + j * cell - 3, cell + 1, cell + 1); ctx.stroke()
+        # Small class pictograms make the selection legible at preview size.
+        caption("标注示意 · 找出所有树木", 235, 54, 29)
+        for i, symbol in enumerate("TMBMTBTBBMTMTBMT"):
+            x, y = 71 + i%4*110, 118 + i//4*95
+            a = float(smooth((tt-.045*i)/.32))
+            active = float(smooth((tt-.85-.10*i)/.45)) if symbol=="T" else 0
+            tone = mix(col, gold, active)
+            ctx.set_source_rgba(*tone, (.08+.14*active)*a)
+            ctx.rectangle(x-50,y-40,100,80)
+            ctx.fill()
+            if symbol == "T":
+                line(x, y+12, x, y+28, 5, a, tone)
+                dot(x, y-6, 21, a*.95, tone)
+            elif symbol == "M":
+                line(x-33, y+17, x-5, y-18, 4, a*.8, blue)
+                line(x-5, y-18, x+33, y+17, 4, a*.8, blue)
+                line(x-33, y+17, x+33, y+17, 4, a*.8, blue)
+            else:
+                for dx in (-17,17):
+                    ctx.set_line_width(3)
+                    ctx.arc(x+dx, y+12, 11, 0, math.tau)
+                    ctx.set_source_rgba(*blue, a)
+                    ctx.stroke()
+                    line(x+dx,y+12,x,y-9,3,a,blue)
+                line(x,y-9,x-9,y-9,3,a,blue)
+            if active:
+                ctx.rectangle(x-50,y-40,100,80)
+                ctx.set_source_rgba(*gold,active)
+                ctx.set_line_width(3)
+                ctx.stroke()
+
+    elif kind == "code":
+        fixed = tt >= 1.83
+        caption("代码修复示例", 235, 64, 30, blue)
+        text(ctx, "def add(a, b):", 22, 151, 43, col, font=LATIN)
+        text(ctx, "return  a", 70, 216, 43, col, font=LATIN)
+        tone = blue if fixed else hx("#ff9275")
+        caption("+" if fixed else "−", 254, 218, 51, tone)
+        text(ctx, "b", 291, 216, 43, col, font=LATIN)
+        k = float(smooth((tt-.5)/.46)) * (1-float(smooth((tt-1.28)/.42)))
+        line(227,230,280,230,4,k,tone)
+        line(15,269,455,269,2,.45)
+        caption("add(2, 3) == 5",235,343,39)
+        a = float(smooth((tt-(2.2 if fixed else .48))/.35))
+        caption("测试通过" if fixed else "测试失败",235,422,38,tone,a)
 
     elif kind == "cnn":
         for l in range(5):
@@ -229,21 +316,28 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         dot(mix(root[0], best[0], f), mix(root[1], best[1], f), 5, 1.0)
 
     elif kind == "attention":
-        n = 7
-        xs_ = [S * (0.1 + 0.8 * i / (n - 1)) for i in range(n)]
-        q = int(tt * 1.5) % n
+        words = ["小猫", "困了", "它", "睡着", "了"]
+        n, q = len(words), 2
+        xs_ = [S * (.5 + .243 * (i - 2)) for i in range(n)]
+        caption("「它」指的是谁？", 235, 66, 33)
+        focus = float(smooth((tt - .55) / 1.15))
         for j in range(n):
             if j == q:
                 continue
-            w = 0.15 + 0.85 * (1 if j == (q + 3) % n else 0.25 * ((q * 7 + j * 3) % 4) / 3)
-            ctx.set_source_rgba(r, g, b, 0.15 + 0.75 * w); ctx.set_line_width(1 + 5 * w)
+            w = mix(.38, (1., .24, 0., .32, .15)[j], focus)
+            ctx.set_source_rgba(*gold if j==0 else col, 0.15 + 0.75 * w); ctx.set_line_width(1 + 5 * w)
             x0, x1 = xs_[q], xs_[j]
             ctx.move_to(x0, S * 0.62)
-            ctx.curve_to(x0, S * 0.62 - abs(x1 - x0) * 0.6, x1, S * 0.62 - abs(x1 - x0) * 0.6, x1, S * 0.62)
+            ctx.curve_to(x0, S * 0.62 - abs(x1 - x0) * 0.88, x1, S * 0.62 - abs(x1 - x0) * 0.88, x1, S * 0.62)
             ctx.stroke()
         for i, x in enumerate(xs_):
             dot(x, S * 0.62, 11 if i == q else 8, 1.0 if i == q else 0.7)
-            ctx.set_source_rgba(r, g, b, 0.35); ctx.rectangle(x - 16, S * 0.7, 32, 8); ctx.fill()
+            caption(words[i], x, 352, 35, gold if i in (0, q) else col)
+            h = 53 * mix(.4, (1.,.24,.38,.32,.15)[i], focus)
+            line(x-26, 436, x+26, 436, 2, .4)
+            ctx.set_source_rgba(*gold if i==0 else blue, .8)
+            ctx.rectangle(x-20, 436-h, 40, h)
+            ctx.fill()
 
     elif kind == "protein":
         n, k = 26, smooth(tt / 4.0)
@@ -264,7 +358,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
     elif kind == "diffusion":
         img, noise = diffusion_arrays()
         steps = 50
-        k = min(steps, int(steps * smooth(tt / 3.6)))
+        k = min(steps, int(steps * smooth(tt / 3.05)))
         ab = (k / steps) ** 1.7
         x = np.clip(math.sqrt(ab) * img + math.sqrt(1 - ab) * noise * 0.9 + 0.5 * (1 - math.sqrt(ab)) * 0.3, 0, 1)
         sz = int(S * 0.78)
@@ -275,25 +369,19 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         ctx.get_source().set_filter(cairo.FILTER_NEAREST if k < steps * 0.4 else cairo.FILTER_BILINEAR)
         ctx.paint(); ctx.restore()
         set_font(ctx, SERIF, bold=True); ctx.set_font_size(26)
-        ctx.set_source_rgba(r, g, b, 0.9); ctx.move_to(S * 0.11, S * 0.9); ctx.show_text(f"去噪 第 {k} / {steps} 步")
+        ctx.set_source_rgba(r, g, b, 0.9); ctx.move_to(S * 0.11, S * 0.9); ctx.show_text(f"模拟去噪 · 第{k}步")
 
     elif kind == "unitdist":
-        k = smooth((tt - 1.5) / 2.5)
-        n, pts = 5, []
-        for i in range(n):
-            for j in range(n):
-                gx, gy = S * (0.2 + 0.15 * i), S * (0.2 + 0.15 * j)
-                ang = i * 2.4 + j * 1.1
-                nx = S * 0.5 + S * 0.32 * math.cos(ang) * (0.35 + 0.65 * ((i + j) % 3) / 2)
-                ny = S * 0.5 + S * 0.32 * math.sin(ang) * (0.35 + 0.65 * ((i * j) % 3) / 2)
-                pts.append((mix(gx, nx, k), mix(gy, ny, k)))
-        for i, (x0, y0) in enumerate(pts):
-            for j in range(i + 1, len(pts)):
-                x1, y1 = pts[j]
-                if abs(math.hypot(x1 - x0, y1 - y0) - S * 0.15) < S * (0.012 + 0.03 * k):
-                    line(x0, y0, x1, y1, 1.6, 0.7)
-        for x, y in pts:
-            dot(x, y, 5, 0.95)
+        # The square lattice has exactly 20 horizontal and 20 vertical unit pairs.
+        n = min(40, int(tt*16))
+        for j in range(40):
+            x, y = 65+(j%4)*85, 60+(j%20//4)*85
+            if j >= 20:
+                x, y = y+5, x-5
+            line(x, y, x+85*(j<20), y+85*(j>=20), 3, .92 if j<n else .12, gold)
+        for i in range(25):
+            dot(65+i%5*85, 60+i//5*85, 7)
+        caption(f"方格示例 · 25个点，{n}对等距点", 235, 457, 26)
 
     elif kind == "ns":
         for j in range(9):
@@ -308,40 +396,6 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         ctx.set_source_rgba(r, g, b, min(1.0, tt / 1.2))
         ctx.set_font_size(28); ctx.move_to(S * 0.04, S * 0.2); ctx.show_text("∂u/∂t + (u·∇)u = −∇p + νΔu + f")
         ctx.set_font_size(28); ctx.move_to(S * 0.04, S * 0.32); ctx.show_text("∇·u = 0")
-
-    elif kind == "eth":
-        # Refutation of the Exponential Time Hypothesis (ETH): 3-SAT breaks beneath 2^{εn} barrier
-        line(S * 0.12, S * 0.80, S * 0.94, S * 0.80, 1.6, 0.6)
-        line(S * 0.12, S * 0.80, S * 0.12, S * 0.16, 1.6, 0.6)
-        set_font(ctx, SERIF, bold=True)
-        ctx.set_source_rgba(r, g, b, 0.85); ctx.set_font_size(24)
-        ctx.move_to(S * 0.14, S * 0.13); ctx.show_text("3-SAT  时间复杂度")
-        # Old ETH lower bound barrier (dashed red-gold)
-        ctx.set_source_rgba(0.92, 0.42, 0.30, 0.75); ctx.set_line_width(2.4); ctx.set_dash([8, 6])
-        for j in range(41):
-            u = j / 40.0
-            x = S * (0.14 + 0.76 * u)
-            y = S * (0.78 - 0.56 * (u**1.7))
-            ctx.line_to(x, y) if j else ctx.move_to(x, y)
-        ctx.stroke(); ctx.set_dash([])
-        set_font(ctx, SERIF, bold=False)
-        ctx.set_font_size(21); ctx.move_to(S * 0.54, S * 0.28); ctx.show_text("ETH 下界 2^(εn)")
-        # New sub-exponential algorithm curve piercing beneath the wall
-        prog = float(smooth(tt / 2.2))
-        ctx.set_source_rgba(1.0, 0.86, 0.48, 0.98); ctx.set_line_width(4.0)
-        steps = max(2, int(45 * prog))
-        for j in range(steps):
-            u = j / 44.0
-            x = S * (0.14 + 0.76 * u)
-            y = S * (0.78 - 0.28 * (u**0.92))
-            ctx.line_to(x, y) if j else ctx.move_to(x, y)
-        ctx.stroke()
-        if prog > 0.15:
-            u = (steps - 1) / 44.0
-            dot(S * (0.14 + 0.76 * u), S * (0.78 - 0.28 * (u**0.92)), 7, 1.0, (1.0, 0.92, 0.65))
-        set_font(ctx, SERIF, bold=True); ctx.set_font_size(26)
-        ctx.set_source_rgba(1.0, 0.86, 0.48, float(smooth((tt - 1.2) / 0.6)))
-        ctx.move_to(S * 0.36, S * 0.63); ctx.show_text("击穿 27 年假设 · Lean 4 ✓")
 
     elif kind == "yangmills":
         # 4D pure Yang–Mills existence: animated gauge lattice & Wilson loops + F_{μν}
@@ -376,8 +430,8 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         frac = lp - seg
         dot(mix(loop[seg][0], loop[seg + 1][0], frac), mix(loop[seg][1], loop[seg + 1][1], frac), 7, 1.0, (1.0, 0.96, 0.82))
         set_font(ctx, SERIF, bold=True); ctx.set_font_size(24)
-        ctx.set_source_rgba(1.0, 0.86, 0.48, 0.95); ctx.move_to(S * 0.08, S * 0.82); ctx.show_text("四维存在性：Lean 核验 ✓")
-        ctx.set_source_rgba(r, g, b, 0.65); ctx.move_to(S * 0.08, S * 0.91); ctx.show_text("质量间隙（Mass Gap）：尚未解决")
+        ctx.set_source_rgba(1.0, 0.86, 0.48, 0.95); ctx.move_to(S * 0.08, S * 0.82); ctx.show_text("四维存在性手稿 · 分批核查")
+        ctx.set_source_rgba(r, g, b, 0.65); ctx.move_to(S * 0.08, S * 0.91); ctx.show_text("质量间隙仍待解决")
 
     elif kind == "riemann":
         # The Riemann Hypothesis: critical strip 0 < Re(s) < 1, glowing critical line Re(s)=1/2, non-trivial zeros
@@ -392,17 +446,6 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         pulse = 0.75 + 0.25 * math.sin(tt * 3.5)
         line(xc, y0 - 12, xc, y1 + 10, 4.5, 0.35 * pulse, (1.0, 0.86, 0.42))
         line(xc, y0 - 12, xc, y1 + 10, 2.0, 0.95, (1.0, 0.95, 0.78))
-        # Animated Hardy Z-function wave oscillating along the critical line
-        ctx.set_source_rgba(1.0, 0.86, 0.48, 0.72); ctx.set_line_width(2.2)
-        for j in range(120):
-            u = j / 119.0
-            yy = mix(y1 - 8, y0 + 8, u)
-            tval = 10.0 + 34.0 * u
-            # Approximate oscillatory profile crossing zero at first 6 Riemann zeros
-            z = math.sin((tval - 14.13) * 0.55) * math.cos((tval - 21.02) * 0.22)
-            xx = xc + S * 0.18 * z * math.sin(u * math.pi)
-            ctx.line_to(xx, yy) if j else ctx.move_to(xx, yy)
-        ctx.stroke()
         # First 6 famous non-trivial zeros lighting up sequentially
         zeros = [14.13, 21.02, 25.01, 30.42, 32.94, 37.59]
         shown = min(len(zeros), 1 + int(tt * 2.2))
@@ -419,36 +462,16 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         set_font(ctx, MATH_FONT, bold=False); ctx.set_font_size(27)
         ctx.set_source_rgba(1.0, 0.92, 0.68, 0.98); ctx.move_to(S * 0.08, S * 0.11); ctx.show_text("ζ(½ + it) = 0")
         set_font(ctx, SERIF, bold=True); ctx.set_font_size(22)
-        ctx.set_source_rgba(r, g, b, 0.88); ctx.move_to(S * 0.50, S * 0.11); ctx.show_text("全部非平凡零点")
+        ctx.set_source_rgba(r, g, b, 0.88); ctx.move_to(S * 0.50, S * 0.11); ctx.show_text("非平凡零点示例")
         set_font(ctx, SERIF, bold=True); ctx.set_font_size(23)
-        ctx.set_source_rgba(1.0, 0.86, 0.48, 0.95); ctx.move_to(S * 0.14, S * 0.91); ctx.show_text("Re(s) = 1/2 · 1700 万行 Lean ✓")
-
-    elif kind == "math_dec":
-        # OpenAI December 2026 rapid-fire drops + Science Breakthrough of the Year
-        items = ["abc 猜想", "广义黎曼 ERH", "Beal 猜想 $1M", "Schanuel 猜想", "Mumford–Tate", "Science 年度第一"]
-        n = min(len(items), 1 + int(tt * 2.8))
-        set_font(ctx, SERIF, bold=True); ctx.set_font_size(25)
-        for i, lab in enumerate(items):
-            cx_, cy_ = S * (0.04 + 0.48 * (i % 2)), S * (0.10 + 0.26 * (i // 2))
-            on = i < n
-            hi = i == 5
-            c_box = (1.0, 0.86, 0.42) if (hi and on) else col
-            ctx.set_source_rgba(*c_box, 0.95 if on else 0.22); ctx.set_line_width(2.5 if on else 1.2)
-            ctx.rectangle(cx_, cy_, S * 0.44, S * 0.19); ctx.stroke()
-            if on and hi:
-                ctx.set_source_rgba(1.0, 0.86, 0.42, 0.12); ctx.rectangle(cx_, cy_, S * 0.44, S * 0.19); ctx.fill()
-            ctx.set_source_rgba(*c_box, 0.98 if on else 0.3)
-            ctx.move_to(cx_ + 14, cy_ + S * 0.115); ctx.show_text(lab)
-            if on and not hi:
-                ctx.set_line_width(3.5); ctx.move_to(cx_ + S * 0.36, cy_ + S * 0.095)
-                ctx.line_to(cx_ + S * 0.385, cy_ + S * 0.125); ctx.line_to(cx_ + S * 0.42, cy_ + S * 0.065); ctx.stroke()
+        ctx.set_source_rgba(1.0, 0.86, 0.48, 0.95); ctx.move_to(S * 0.14, S * 0.91); ctx.show_text("临界线  Re(s) = ½")
 
     elif kind == "bsd":
         # Birch and Swinnerton-Dyer Conjecture: elliptic curve y² = x³ − x + 1 + chord-tangent group law
         xc, yc, sc = S * 0.46, S * 0.50, S * 0.15
         line(S * 0.06, yc, S * 0.94, yc, 1.2, 0.35)
         line(xc, S * 0.20, xc, S * 0.82, 1.2, 0.35)
-        xs = np.linspace(-1.3247, 2.2, 240)
+        xs = np.linspace(-1.324717957, 1.84, 240)
         ys_sq = np.maximum(xs**3 - xs + 1.0, 0.0)
         ys = np.sqrt(ys_sq)
         prog = float(smooth(tt / 1.4))
@@ -477,7 +500,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         set_font(ctx, MATH_FONT, bold=False); ctx.set_font_size(26)
         ctx.set_source_rgba(1.0, 0.92, 0.68, 0.98); ctx.move_to(S * 0.06, S * 0.12); ctx.show_text("rank E(ℚ) = ord L(E, 1)")
         set_font(ctx, SERIF, bold=True); ctx.set_font_size(22)
-        ctx.set_source_rgba(r, g, b, 0.85); ctx.move_to(S * 0.06, S * 0.92); ctx.show_text("y² = x³ − x + 1 · 893 页预印本 + Lean")
+        ctx.set_source_rgba(r, g, b, 0.85); ctx.move_to(S * 0.06, S * 0.92); ctx.show_text("示例曲线  y² = x³ − x + 1")
 
     elif kind == "vonneumann":
         set_font(ctx, SERIF, bold=True)
@@ -535,7 +558,9 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         ang = 0.5 + tt * 0.9
         c0 = (0.5 + 0.1 * math.sin(tt * 1.3), 0.5 + 0.1 * math.cos(tt * 1.1))
         dx, dy = math.cos(ang), math.sin(ang)
-        line((c0[0] - 1.5 * dx) * S, (c0[1] - 1.5 * dy) * S, (c0[0] + 1.5 * dx) * S, (c0[1] + 1.5 * dy) * S, 2.5, 0.8)
+        span = S * .435
+        cx, cy = c0[0]*S, c0[1]*S
+        line(cx-span*dx, cy-span*dy, cx+span*dx, cy+span*dy, 3, .9, gold)
         side = [(dx * (y - c0[1]) - dy * (x - c0[0])) > 0 for x, y, _ in pts]
         wrong = [sd != bool(c) for sd, (_, _, c) in zip(side, pts)]
         if sum(wrong) > 2:
@@ -630,14 +655,15 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
             ctx.rectangle(S * 0.24, y + S * 0.015, S * 0.66 * pr * float(smooth(min(1.0, ph / 0.5))), S * 0.05); ctx.fill()
 
     elif kind == "params":
-        items = [("GPT-1", 0.117, "1.17 亿", 0.2, S * 0.02), ("GPT-2", 1.5, "15 亿", 0.8, S * 0.2), ("GPT-3", 175.0, "1750 亿", 1.4, S * 0.4)]
+        caption("参数量 · 按面积比较", 235, 45, 28, gold)
+        items = [("GPT-1", 0.117, "1.17 亿", 0.2, S * 0.02), ("GPT-2", 1.5, "15 亿", 0.8, S * 0.235), ("GPT-3", 175.0, "1750 亿", 1.4, S * 0.465)]
         base = S * 0.74
         set_font(ctx, SERIF, bold=True)
         for name, pc, lab, t0, x in items:
             k = float(smooth((tt - t0) / (1.0 if pc > 100 else 0.4)))
             if k <= 0:
                 continue
-            side = max(4.0, S * 0.56 * math.sqrt(pc / 175.0) * k)
+            side = max(4.0, S * 0.52 * math.sqrt(pc / 175.0) * k)
             ctx.set_source_rgba(r, g, b, 0.9 if pc > 100 else 0.75); ctx.rectangle(x, base - side, side, side); ctx.fill()
             ctx.set_font_size(26); ctx.set_source_rgba(r, g, b, min(1.0, k * 2)); ctx.move_to(x, base + 38); ctx.show_text(name)
             ctx.set_font_size(26); ctx.set_source_rgba(r, g, b, 0.75 * min(1.0, k * 2)); ctx.move_to(x, base + 76); ctx.show_text(lab)
@@ -786,10 +812,9 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
     elif kind.startswith("bars:"):
         d_ = BARS[kind[5:]]
         items, vmax = d_["items"], d_["vmax"]
-        set_font(ctx, SERIF, bold=False); ctx.set_font_size(27)
-        ctx.set_source_rgba(r, g, b, 0.75); ctx.move_to(S * 0.03, S * 0.1); ctx.show_text(d_["unit"])
+        caption(d_["unit"], S/2, S*.14, 29)
         n = len(items)
-        top, rowh = S * 0.2, min(S * 0.24, S * 0.66 / n)
+        top, rowh = S * 0.25, min(S * 0.24, S * 0.61 / n)
         x0, wmax = S * 0.34, S * 0.46
         for i, (lab, v, disp) in enumerate(items):
             k = float(smooth((tt - 0.2 - 0.5 * i) / 0.7))
@@ -799,7 +824,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
             ctx.set_font_size(28); ctx.set_source_rgba(r, g, b, 1.0 if hi else 0.7)
             e = ctx.text_extents(lab); ctx.move_to(x0 - 14 - e.x_advance, y + rowh * 0.5); ctx.show_text(lab)
             bw_ = max(3.0, wmax * v / vmax * k)
-            ctx.set_source_rgba(r, g, b, 0.95 if hi else 0.4); ctx.rectangle(x0, y + rowh * 0.18, bw_, rowh * 0.46); ctx.fill()
+            ctx.set_source_rgba(*gold if hi else blue, 0.95 if hi else 0.58); ctx.rectangle(x0, y + rowh * 0.18, bw_, rowh * 0.46); ctx.fill()
             ctx.set_font_size(34 if hi else 28); ctx.set_source_rgba(r, g, b, k)
             ctx.move_to(x0 + bw_ + 12, y + rowh * 0.53); ctx.show_text(disp)
         if d_.get("ref"):
@@ -811,6 +836,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
             e = ctx.text_extents(rl); ctx.move_to(min(S - e.x_advance - 4, xr - e.x_advance / 2), top + n * rowh + 34); ctx.show_text(rl)
 
     elif kind == "elo":
+        caption("训练趋势示意", 126, 50, 26, col, .8)
         xo = lambda h_: S * (0.08 + 0.84 * h_ / 72)
         yo = lambda e_: S * (0.84 - 0.66 * e_)
         curve = lambda h_: 0.92 / (1 + math.exp(-(h_ - 28) / 8))
@@ -917,7 +943,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
     elif kind == "genome":
         # AlphaGenome: 1M DNA base-pairs double helix + live regulatory mutation peak scanner
         set_font(ctx, SERIF, bold=True); ctx.set_font_size(24)
-        ctx.set_source_rgba(r, g, b, 0.88); ctx.move_to(S * 0.04, S * 0.09); ctx.show_text("1,000,000 DNA 碱基 · 调控预测")
+        ctx.set_source_rgba(r, g, b, 0.88); ctx.move_to(S * 0.04, S * 0.09); ctx.show_text("约100万碱基对 · 调控预测")
         x0, x1, mid = S * 0.06, S * 0.94, S * 0.36
         amp = S * 0.13
         n_bp = 30
@@ -963,62 +989,62 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         ctx.set_source_rgba(0.45, 0.92, 1.0, 0.55); ctx.set_line_width(1.6)
         ctx.move_to(scan_x, S * 0.16); ctx.line_to(scan_x, base_y + 8); ctx.stroke()
         set_font(ctx, SERIF, bold=False); ctx.set_font_size(22)
-        ctx.set_source_rgba(r, g, b, 0.82); ctx.move_to(x0, S * 0.93); ctx.show_text("26 项变异评估中 25 项达到或超越外部模型")
+        ctx.set_source_rgba(r, g, b, 0.82); ctx.move_to(x0, S * 0.93); ctx.show_text("26项评估中25项追平或超过对照")
 
     elif kind == "humanoid":
-        # Embodied humanoid robot performing precision factory assembly & balance control
-        set_font(ctx, SERIF, bold=True); ctx.set_font_size(24)
-        ctx.set_source_rgba(r, g, b, 0.88); ctx.move_to(S * 0.04, S * 0.09); ctx.show_text("人形机器人：进产线 · 全身控制")
-        ground = S * 0.84
-        line(S * 0.05, ground, S * 0.95, ground, 1.8, 0.45)
-        ctx.set_source_rgba(r, g, b, 0.38); ctx.set_line_width(2.0)
-        ctx.rectangle(S * 0.58, S * 0.58, S * 0.34, S * 0.06); ctx.stroke()
-        line(S * 0.63, S * 0.64, S * 0.63, ground, 2.0, 0.35)
-        line(S * 0.87, S * 0.64, S * 0.87, ground, 2.0, 0.35)
-        cyc = (tt * 0.65) % 1.0
-        reach = float(smooth(min(1.0, cyc * 2.0))) * (1.0 - float(smooth(max(0.0, (cyc - 0.6) / 0.4))))
-        pelvis = (S * 0.36, S * 0.54)
-        chest = (S * 0.38 + 12 * reach, S * 0.34)
-        head = (chest[0] + 4 * reach, chest[1] - S * 0.085)
-        for side, dx in ((-1, -24), (1, 22)):
-            knee = (pelvis[0] + dx * 0.7 + 5 * reach * side, S * 0.69)
-            foot = (pelvis[0] + dx, ground)
-            line(*pelvis, *knee, 4.5, 0.85); line(*knee, *foot, 4.5, 0.85)
-            dot(*knee, 5, 0.95); dot(*foot, 4.5, 0.8)
-        line(*pelvis, *chest, 6.0, 0.92); dot(*pelvis, 6, 0.95); dot(*chest, 6.5, 0.95)
-        ctx.set_source_rgba(r, g, b, 0.9); ctx.set_line_width(3.0)
-        ctx.arc(head[0], head[1], 18, 0, 2 * math.pi); ctx.stroke()
-        line(head[0] + 4, head[1] - 3, head[0] + 15, head[1] - 3, 3.2, 0.95, (0.45, 0.90, 1.0))
-        hand = (mix(S * 0.50, S * 0.68, reach), mix(S * 0.46, S * 0.52, reach))
-        elbow = ((chest[0] + hand[0]) * 0.5 - 10, (chest[1] + hand[1]) * 0.5 + 16)
-        line(*chest, *elbow, 4.2, 0.95); line(*elbow, *hand, 4.2, 0.95)
-        dot(*elbow, 5, 1.0); dot(*hand, 6, 1.0, (1.0, 0.86, 0.42))
-        px_ = mix(S * 0.69, S * 0.80, float(smooth(max(0.0, (cyc - 0.35) / 0.45))))
-        py_ = mix(S * 0.50, S * 0.52, reach)
-        ctx.set_source_rgba(1.0, 0.86, 0.42, 0.9); ctx.rectangle(px_ - 12, py_ - 12, 24, 24); ctx.stroke()
-        set_font(ctx, SERIF, bold=False); ctx.set_font_size(22)
-        ctx.set_source_rgba(r, g, b, 0.82); ctx.move_to(S * 0.05, S * 0.94); ctx.show_text("宇树进厂与春晚武术 · Atlas 产线部署")
+        # Side-view articulated figure. The feet stay planted through compression,
+        # then the centre follows a ballistic arc as the body tucks and extends.
+        ground = 424
+        flight = min(1., max(0., (tt-.87)/1.65))
+        crouch = math.sin(math.pi*min(1., tt/.87)) if tt < .87 else math.sin(
+            math.pi * min(1., max(0., (tt-2.52)/.95)))
+        tuck = math.sin(math.pi*flight)**2
+        x = 115+240*flight
+        y = ground - 119 + 39*crouch - 4*flight*(1-flight)*165
+        line(25, ground, 445, ground, 2, .48)
+        for i in range(28):
+            f = i/27
+            dot(115+240*f, ground-119-660*f*(1-f), 2.2, .65 if f < flight else .18, gold)
+        ctx.save()
+        ctx.translate(x,y)
+        ctx.rotate(-math.tau*(flight-.12*math.sin(math.tau*flight)))
+        ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+        for side in (-1,1):
+            foot = (side*19 - 47*tuck, 115-39*crouch-81*tuck)
+            length = math.hypot(*foot)
+            h = math.sqrt(max(0,60**2-(length/2)**2))
+            knee = (foot[0]/2+h*foot[1]/length, foot[1]/2-h*foot[0]/length)
+            tone = col if side > 0 else blue
+            line(0,0,*knee,12,.94,tone)
+            line(*knee,*foot,10,.9,tone)
+            line(*foot,foot[0]+16,foot[1],8,1,tone)
+            dot(*knee,5,.9,gold)
+        ctx.rotate(.43*crouch+.33*tuck)
+        line(0,0,0,-68,24,1)
+        dot(0,-94,20)
+        line(5,-96,18,-96,7,1,hx("#18313d"))
+        for side in (-1,1):
+            elbow = (side*(28+20*crouch), -23-50*tuck)
+            hand = (elbow[0]+31, elbow[1]+29-54*tuck-32*crouch)
+            line(0,-62,*elbow,10,1,blue)
+            line(*elbow,*hand,9,1)
+            dot(*hand,7,1,gold)
+        ctx.restore()
 
     elif kind == "trillion_open":
-        # Open-weight trillion-parameter surge (DeepSeek-V4 / Qwen3.8-2.4T / Kimi K3)
-        set_font(ctx, SERIF, bold=True); ctx.set_font_size(24)
-        ctx.set_source_rgba(r, g, b, 0.88); ctx.move_to(S * 0.04, S * 0.10); ctx.show_text("万亿参数开源与国产旗舰集群")
-        models = [
-            ("DeepSeek-V4", "原生多模态 · 极低推理成本", 0.78, (0.38, 0.78, 1.0)),
-            ("Qwen3.8-2.4T", "2.4 万亿参数 · 开放权重", 0.92, (0.96, 0.80, 0.38)),
-            ("Kimi K3", "2.8 万亿 MoE · 百万上下文", 1.00, (0.72, 0.62, 1.0)),
-        ]
-        for i, (nm, sub, frac, mc) in enumerate(models):
-            k = float(smooth((tt - 0.15 - 0.45 * i) / 0.65))
-            y = S * (0.25 + 0.24 * i)
-            set_font(ctx, SERIF, bold=True); ctx.set_font_size(27)
-            ctx.set_source_rgba(*mc, k); ctx.move_to(S * 0.05, y); ctx.show_text(nm)
-            set_font(ctx, SERIF, bold=False); ctx.set_font_size(21)
-            ctx.set_source_rgba(r, g, b, 0.78 * k); ctx.move_to(S * 0.05, y + 32); ctx.show_text(sub)
-            bar_w = S * 0.86 * frac * k
-            ctx.set_source_rgba(*mc, 0.22 * k); ctx.rectangle(S * 0.05, y + 46, S * 0.86, 10); ctx.fill()
-            ctx.set_source_rgba(*mc, 0.92 * k); ctx.rectangle(S * 0.05, y + 46, bar_w, 10); ctx.fill()
-            dot(S * 0.05 + bar_w, y + 51, 5.5 * k, k, mc)
+        caption("模型发布与权重开放", 235, 56, 31)
+        line(55,112,55,409,2,.45)
+        for i, (day, name, detail) in enumerate((
+            ("07.16", "Kimi K3", "2.8万亿总参数 · 服务上线"),
+            ("08.12", "Qwen3.8", "2.4万亿总参数 · 开放权重"),
+            ("08.13", "DeepSeek-V4-Pro", "正式版上线"),
+        )):
+            y = 137+120*i
+            k = float(smooth((tt - .12 - .54*i) / .57))
+            dot(55,y-10,8,k,gold)
+            text(ctx, day, 85,y,29,gold,k)
+            text(ctx, name, 185,y,30,col,k,bold=True)
+            text(ctx, detail, 85,y+45,25,col,.8*k)
 
     elif kind == "physics_sci":
         # Quantitative science & physics calculation workbench (BootLoops + Gemini 4 + Feynman loops)

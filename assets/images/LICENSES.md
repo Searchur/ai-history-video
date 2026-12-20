@@ -9,9 +9,9 @@
 | 文件 | 内容 | 许可 | 署名与来源 |
 |---|---|---|---|
 | `eniac.jpg` | ENIAC 机柜与操作员（1940s–60s 时代背景板） | Public Domain | U.S. Army Photo, via Wikimedia Commons (`File:Eniac.jpg`)；裁切／调色 |
-| `symbolics_lisp_chm.jpg` | Symbolics 3620 Lisp 工作站（1980s 时代背景板及专家系统配图） | CC BY-SA 2.0 | Thomas Conté, Computer History Museum, CC BY-SA 2.0, via Wikimedia Commons (`File:Symbolics_LISP_Workstation_(Computer_History_Museum).jpg`)；裁切／调色 |
+| `symbolics_lisp_chm.jpg` | Symbolics 3620 Lisp 工作站（1980年代背景板及第二次AI寒冬配图） | CC BY-SA 2.0 | Thomas Conté, Computer History Museum, CC BY-SA 2.0, via Wikimedia Commons (`File:Symbolics_LISP_Workstation_(Computer_History_Museum).jpg`)；裁切／调色 |
 | `sun_e3000_cluster.jpg` | Sun E3000 集群（1990s–2000s 时代背景板，通用服务器示意） | CC0 1.0 | Wolfgang Stief (2009), CC0 1.0, via Wikimedia Commons (`File:Sun_E3000_Cluster_w_A5000_Storage,_Installation_(3495424762).jpg`)；裁切／调色 |
-| `gpu_gtx1060_rear.jpg` | GPU 背面电路板纹理（2012+ 时代背景板，通用 GPU 示意，非 GTX 580） | CC BY-SA 4.0 | ITEagle Europe - Sebastiaan Broekhoven, CC BY-SA 4.0, via Wikimedia Commons (`File:ASUS_Dual_GeForce_GTX_1060_3GB_OC_Edition_-_rear_view.jpg`)；裁切／调色 |
+| `gpu_gtx1060_rear.jpg` | GPU 背面电路板纹理（2016年下半年起使用的背景纹理，通用 GPU 示意，非 GTX 580） | CC BY-SA 4.0 | ITEagle Europe - Sebastiaan Broekhoven, CC BY-SA 4.0, via Wikimedia Commons (`File:ASUS_Dual_GeForce_GTX_1060_3GB_OC_Edition_-_rear_view.jpg`)；裁切／调色 |
 | `wmf_servers_2012.jpg` | Wikimedia 服务器机柜（2020s 时代背景板，通用数据中心示意） | CC BY-SA 3.0 | Victor Grigas (2012), CC BY-SA 3.0, via Wikimedia Commons (`File:Wikimedia_Foundation_Servers-8055_35.jpg`)；裁切／调色 |
 | `turing_aged16.jpg` | 艾伦·图灵 16 岁肖像（1928–29，亦用作扩散模型去噪目标图） | Public Domain | Alan Turing; possibly Arthur Reginald Chaffin; King's College Cambridge / Wikimedia Commons (`File:Alan_Turing_Aged_16.jpg`) |
 | `vonneumann_lanl.png` | 约翰·冯·诺依曼肖像（洛斯阿拉莫斯国家实验室） | Public Domain | Los Alamos National Laboratory, via Wikimedia Commons (`File:JohnvonNeumann-LosAlamos.gif`) |

@@ -11,12 +11,12 @@ import cairo
 import numpy as np
 from scipy.ndimage import gaussian_filter
 
-from .config import COLD_HEX, GOLD_HEX, LATIN, MATH_FONT, PAL, SERIF, WIN, RenderSpec, hx, mix, smooth
-from .fonts import measure_advance, set_font
-from .cutscenes import draw_cutscene, load_character_sprite
+from .config import COLD_HEX, GOLD_HEX, LATIN, PAL, SERIF, RenderSpec, hx, mix, smooth
+from .fonts import measure_advance
+from .cutscenes import draw_cutscene
 from .data_loader import (
-    DAYS_SINCE_GPT35,
-    GPT35,
+    DAYS_SINCE_CHATGPT,
+    CHATGPT,
     GRID,
     STORY_END,
     STORY_END_DATE,
@@ -26,17 +26,14 @@ from .data_loader import (
     math_titles,
     winter_amount,
 )
-from .formulas import draw_formulas
+from .stage import draw_chapter, fit
 from .graphics import (
     ERAS,
     background,
-    claude_portrait_surface,
     era_surface,
     glow_surface,
     glow_text,
-    has_claude_pose,
     paint_glow_text,
-    photo_surface,
     streak_surface,
     surf_alpha,
     surf_from,
@@ -52,24 +49,21 @@ from .timeline import (
     EXCUSE,
     FADE,
     FLASH_SRC,
-    INJECT,
     KEEP,
     KEYS,
     LANDMARKS,
     OVERVIEW,
     PACE_SPEED,
     PACING_UNIT,
-    PHOTO_SPAN,
     QUESTION_T,
     STOP,
     WALL,
     I,
     data,
     flash_layout,
-    has_img,
     story,
 )
-from .viz import VS, viz_draw
+
 
 
 def palette_weights(T: float) -> dict:
@@ -250,10 +244,10 @@ def ruler_layout(cam: dict) -> tuple[list[tuple[float, float, float]], list[tupl
         if a > 0.03:
             labels.append((x, lab, a, size))
 
-    # Tier 0: 20-year anchors (1960, 1980, 2000, 2020) — permanently stable, never collide
+    # Tier 0: 20-year anchors (1960, 1980, 2000, 2020) - permanently stable, never collide
     for y in range(1960, end_yr + 1, 20):
         add_label(float(y), str(y), 0.0, 1.0, 0.85, 22, 20.0)
-    # Tier 1: Odd decades (1950, 1970, 1990, 2010) — exact midpoints of Tier 0
+    # Tier 1: Odd decades (1950, 1970, 1990, 2010) - exact midpoints of Tier 0
     for y in range(1950, end_yr + 1, 20):
         add_label(float(y), str(y), 66.0, 28.0, 0.78, 22, 10.0)
     # Tier 2a: 5-year midpoints before 2020 (1945, 1955, ..., 2015)
@@ -286,7 +280,7 @@ _KEEP_PRIORITY = {
     "AlphaGo": 1, "Transformer": 1, "GPT-3": 1, "ChatGPT": 1, "DeepSeek-R1": 1,
     "AlphaGenome": 1, "Navier–Stokes": 1, "黎曼猜想": 1,
     "达特茅斯会议": 2, "感知机": 2, "第二次寒冬": 2, "AlphaFold 2": 2,
-    "GPT-4": 2, "o1": 2, "奥数金牌": 2, "人形机器人": 2, "万亿开源": 2, "BSD 猜想": 2,
+    "GPT-4": 2, "o1": 2, "奥数金牌线": 2, "人形机器人": 2, "万亿参数": 2, "BSD猜想": 2,
     "GPT-4o": 3, "编程智能体": 3,
 }
 
@@ -297,7 +291,7 @@ def _keep_items() -> list[tuple[int, int, float, str, float | None]]:
     for idx, (ty, name) in enumerate(KEEP):
         matched_close = None
         for bt in BEATS:
-            if abs(bt["year"] - ty) < 0.05:
+            if abs(bt["year"] - ty) < 1e-7:
                 matched_close = float(bt["close"])
                 break
         items.append((_KEEP_PRIORITY.get(name, 3), idx, ty, name, matched_close))
@@ -356,9 +350,13 @@ def _overview_landmark_layout(orient: str) -> list[tuple[str, float, float, floa
         wn = measure_advance(c, name, SERIF, 24, bold=False)
         wd = measure_advance(c, dl, SERIF, 20, bold=False)
         cands = []
-        if li == len(LANDMARKS) - 1 and x + 28.0 + wn + wd + 14.0 < W - 12.0:
-            w_ = wn + wd + 24.0
-            cands.append(("right", 8.0, (x + 26.0, y - 18.0, x + 26.0 + w_, y + 14.0)))
+        # The last few years occupy a steep, narrow section. Stack their labels
+        # chronologically in one column instead of competing for the same pixels.
+        if ty >= (2022 if orient == "landscape" else 2017):
+            rank = len(LANDMARKS) - 1 - li
+            baseline = 165 + 44*rank if orient == "landscape" else 716 + 37*rank
+            plan.append(("recent", baseline-y, wn, wd))
+            continue
         if dyx <= 1.2:
             for tier in range(16):
                 dy = -64.0 - 62.0 * tier
@@ -382,106 +380,6 @@ def _overview_landmark_layout(orient: str) -> list[tuple[str, float, float, floa
     return plan
 
 
-def draw_window_text(ctx: cairo.Context, bt: dict, a: float, T: float) -> float:
-    cream = pal_color("cream", T)
-    text(ctx, bt["title"], WIN["x"] + 14, WIN["title_y"], 33, cream, a, bold=True)
-    y0 = WIN["desc_y"]
-    if bt.get("first"):
-        for ln in wrap(bt["first"], 14):
-            text(ctx, ln, WIN["x"] + 14, y0, 31, hx(GOLD_HEX), a, bold=True)
-            y0 += 43
-        y0 += 4
-    lines = wrap(bt["desc"], 15)[:3]
-    for k, ln in enumerate(lines):
-        text(ctx, ln, WIN["x"] + 14, y0 + k * 40, 29, cream, 0.92 * a)
-    y = y0 + len(lines) * 40
-    if bt.get("story"):
-        sl = bt["story"].split("\n")[:2] if "\n" in bt["story"] else wrap(bt["story"], 17)[:2]
-        for k, ln in enumerate(sl):
-            text(ctx, ln, WIN["x"] + 14, y + 16 + k * 34, 24, cream, 0.62 * a)
-        y += 16 + 34 * len(sl)
-    if bt.get("fore"):
-        text(ctx, bt["fore"], WIN["x"] + 14, y + 12, 25, hx(GOLD_HEX), 0.88 * a)
-        y += 46
-    return y
-
-
-def _draw_miss_claude(ctx: cairo.Context, bt: dict, t: float, ov: float, spec: RenderSpec, cd_on: bool) -> float:
-    """Render Miss Claude (Claude小姐) smoothly into the right side during major breakthroughs.
-    Returns her effective alpha (0..1) so surrounding layout can smoothly yield without snapping."""
-    if not spec.show_claude:
-        return 0.0
-    pose = bt.get("claude")
-    if not has_claude_pose(pose) or ov > 0.5:
-        return 0.0
-    # Fade in smoothly slightly after the window opens; stay radiant through burst; fade out cleanly on close
-    t_in = bt["open"] + 0.15
-    t_out = bt["close"] - 0.15
-    if not (t_in - 0.1 <= t <= t_out + 0.45):
-        return 0.0
-    a = float(smooth((t - t_in) / 0.55)) * (1 - float(smooth((t - t_out) / 0.40))) * (1 - ov)
-    if a <= 0.01:
-        return 0.0
-
-    sc = spec.scale
-    bx, by, bw, bh = spec.layout["claude_box"]
-    if cd_on:
-        by += 75
-        bh = int(bh * 0.88)
-    # Slightly more compact height when post-ChatGPT flashes may scroll below
-    if bt["year"] > 2024.5 and spec.orient == "landscape":
-        bh = min(bh, 485)
-
-    surf = claude_portrait_surface(pose, int(round(bw * sc)), int(round(bh * sc)))
-    if surf is None:
-        return 0.0
-    pw_l = surf.get_width() / sc
-    ph_l = surf.get_height() / sc
-
-    # Gentle floating breath & burst radiance
-    dtb = t - bt["at"]
-    burst_glow = max(0.0, 1.0 - abs(dtb) / 1.1) if -0.2 <= dtb <= 1.2 else 0.0
-    rise = (1.0 - float(smooth((t - t_in) / 0.7))) * 22.0
-    bob = 4.5 * math.sin(t * 1.45)
-    cx = bx + (bw - pw_l) * 0.5
-    cy = by + rise + bob
-
-    # Soft golden atmospheric aura behind Miss Claude
-    aura_col = "#ffd978" if pose == "riemann" else "#f6c97a"
-    aura_sc = (0.95 if pose == "riemann" else 0.78) + 0.35 * burst_glow
-    ctx.save()
-    ctx.translate(cx + pw_l * 0.5, cy + ph_l * 0.45)
-    ctx.scale(aura_sc, aura_sc)
-    ctx.translate(-256, -256)
-    ctx.set_source_surface(glow_surface(aura_col), 0, 0)
-    ctx.paint_with_alpha((0.26 + 0.34 * burst_glow) * a)
-    ctx.restore()
-
-    # Native 4K pixel blit of Miss Claude portrait
-    ctx.save()
-    ctx.translate(cx, cy)
-    ctx.scale(1.0 / sc, 1.0 / sc)
-    ctx.set_source_surface(surf, 0, 0)
-    ctx.get_source().set_filter(cairo.FILTER_GOOD)
-    ctx.paint_with_alpha(0.95 * a)
-    ctx.restore()
-
-    # Refined golden tag pill beneath her portrait (e.g. "Claude × 黎曼猜想")
-    tag = bt.get("claude_tag")
-    if tag:
-        gold = hx(GOLD_HEX)
-        tw, th = measure_advance(ctx, tag, SERIF, 20, bold=True) + 22, 30
-        tx = cx + pw_l * 0.5 - tw * 0.5
-        ty = cy + ph_l - 34
-        ctx.set_source_rgba(0.05, 0.04, 0.03, 0.78 * a)
-        ctx.rectangle(tx, ty, tw, th); ctx.fill()
-        ctx.set_source_rgba(*gold, (0.68 + 0.32 * burst_glow) * a)
-        ctx.set_line_width(1.2)
-        ctx.rectangle(tx, ty, tw, th); ctx.stroke()
-        text(ctx, tag, tx + 11, ty + 22, 20, gold, a, bold=True)
-    return a
-
-
 def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cairo.ImageSurface:
     frame_refs: list = []
     T = story(t)
@@ -494,7 +392,7 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
     ctx = cairo.Context(s)
     pw = palette_weights(T)
     intro = float(smooth(t / 0.25))
-    cd_on = CD_FROM <= T < GPT35 - 1e-4 and ov < 0.5 and not (STOP[0] <= t < STOP[1] + 0.2)
+    cd_on = CD_FROM <= T < CHATGPT - 1e-4 and ov < 0.5 and not (STOP[0] <= t < STOP[1] + 0.2)
 
     # 1. Native-resolution backdrop & era texture (1:1 device pixels)
     ctx.set_source_surface(background("warm", spec.w, spec.h), 0, 0); ctx.paint()
@@ -512,7 +410,7 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
     # Switch to logical 1080p coordinate space (Cairo scales every vector natively to 4K!)
     ctx.scale(sc, sc)
     light = 1 - 0.78 * winter_amount(T)
-    draw_formulas(ctx, t, ov, spec)
+
 
     # 2. Snow during AI winters
     if pw["cold"] > 0.02:
@@ -523,16 +421,13 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
         for x, y, r_ in zip(x0 + 14 * np.sin(t * 0.6 + dr), (y0 + sp * t) % H, sz):
             ctx.set_source_rgba(0.91, 0.93, 0.97, 0.55 * pw["cold"]); ctx.arc(x, y, r_, 0, 6.283); ctx.fill()
 
-    # 3. Speed lines after ChatGPT
-    spd = float(smooth((T - 2022.93) / 2.5)) * (1 - ov)
-    if spd > 0.01:
-        rng = np.random.default_rng(3)
-        n = int(10 + 50 * spd)
-        ys_, ln_, v_, ph_ = rng.uniform(0.1 * H, 0.9 * H, 60), rng.uniform(60, 320, 60), rng.uniform(900, 3200, 60), rng.uniform(0, W + 400, 60)
-        for i in range(n):
-            x = (ph_[i] - v_[i] * (0.4 + spd) * t) % (W + 400) - 200
-            ctx.set_source_rgba(1, 0.93, 0.78, 0.10 + 0.18 * spd); ctx.set_line_width(1.2)
-            ctx.move_to(x, ys_[i]); ctx.line_to(x + ln_[i] * (0.5 + spd), ys_[i]); ctx.stroke()
+    # Local falloff under the diagram separates it from the period photograph.
+    if spec.orient == "landscape" and ov < 1:
+        pool = cairo.RadialGradient(970, 244, 20, 970, 244, 495)
+        pool.add_color_stop_rgba(0, *hx("#07111c"), .62 * (1-ov))
+        pool.add_color_stop_rgba(1, *hx("#07111c"), 0)
+        ctx.set_source(pool)
+        ctx.paint()
 
     # 4. The glowing timeline curve
     has_line = T > 1943.2
@@ -579,10 +474,10 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
         if not bt.get("setback") and 0 <= t - bt["at"] < 1.2:
             boost = max(boost, 1 - (t - bt["at"]) / 1.2)
     gl = glow_surface("#ffd978" if pw["cold"] < 0.5 else "#cfe0f2")
-    head_sc = 0.9 + 0.8 * boost
+    head_sc = 0.74 + 0.34 * boost
     pulse = 0.75 + 0.25 * math.sin(t * 3.0) if not has_line else 1.0
     ctx.save(); ctx.translate(hxp, hyp); ctx.scale(head_sc, head_sc); ctx.translate(-256, -256)
-    ctx.set_source_surface(gl, 0, 0); ctx.paint_with_alpha(min(1.0, (0.35 + 0.65 * light + 0.5 * boost) * intro * pulse)); ctx.restore()
+    ctx.set_source_surface(gl, 0, 0); ctx.paint_with_alpha(min(1.0, (0.35 + 0.65 * light + 0.2 * boost) * intro * pulse)); ctx.restore()
     ctx.set_source_surface(streak_surface("#ffd978"), hxp - 450, hyp - 12); ctx.paint_with_alpha(light * intro)
     ctx.set_source_rgba(1, 0.98, 0.94, intro); ctx.arc(hxp, hyp, 7 + 3 * boost, 0, 6.283); ctx.fill()
     if boost > 0:
@@ -595,7 +490,7 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
             continue
         rng = np.random.default_rng(int(bt["at"] * 10))
         mj = bt["major"]
-        n = int(min(180, 40 + 0.65 * mj))
+        n = int(min(16, 4 + 0.07 * mj))
         ang = rng.uniform(0, 6.283, n)
         spd_p = rng.uniform(260, 900, n) * (0.6 + 0.5 * min(1.0, mj / 150))
         size_p = rng.uniform(0.10, 0.24, n)
@@ -607,10 +502,8 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
             ctx.save(); ctx.translate(px, py); ctx.scale(sz, sz); ctx.translate(-256, -256)
             ctx.set_source_surface(gl_p, 0, 0); ctx.paint_with_alpha(0.9 * fade); ctx.restore()
             ctx.set_source_rgba(1, 0.97, 0.88, fade); ctx.arc(px, py, 2.0 + 12 * sz, 0, 6.283); ctx.fill()
-        ctx.set_source_rgba(1, 0.9, 0.7, 0.7 * fade); ctx.set_line_width(4)
-        ctx.arc(hxp, hyp, 30 + min(860, 160 + 2.6 * mj) * f, 0, 6.283); ctx.stroke()
-        if dtb < 0.12:
-            ctx.set_source_rgba(1, 0.96, 0.86, (0.1 + 0.2 * min(1.0, mj / 150)) * (1 - dtb / 0.12)); ctx.paint()
+        ctx.set_source_rgba(1, 0.9, 0.7, 0.45 * fade); ctx.set_line_width(2)
+        ctx.arc(hxp, hyp, 30 + min(165, 70 + 0.55 * mj) * f, 0, 6.283); ctx.stroke()
 
     # 6. Echo arcs from foundational nodes
     for bt in BEATS:
@@ -629,8 +522,8 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
             ctx.set_source_rgba(*hx(GOLD_HEX), (1 - ((de * 1.1) % 1.0)) * lit); ctx.set_line_width(2)
             ctx.arc(x0, y0, rr_, 0, 6.283); ctx.stroke()
             ctx.set_source_rgba(1, 0.97, 0.88, lit); ctx.arc(x0, y0, 6, 0, 6.283); ctx.fill()
-            text(ctx, lab0, x0, y0 - 28 - 32 * (k_ % 2), 28, hx(GOLD_HEX), lit, align="center")
-            cxp, cyp = (x0 + hxp) / 2, min(y0, hyp) - 0.25 * abs(hxp - x0) - 60
+
+            cxp, cyp = (x0 + hxp) / 2, min(y0, hyp) - 0.10 * abs(hxp - x0) - 32
             bez = lambda u: ((1 - u) ** 2 * x0 + 2 * (1 - u) * u * cxp + u * u * hxp,
                              (1 - u) ** 2 * y0 + 2 * (1 - u) * u * cyp + u * u * hyp)
             u_p = float(smooth((de - 0.3) / (1.0 - 0.12 * k_)))
@@ -672,122 +565,36 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
         for x, lab, la, lsize in rlabels:
             text(ctx, lab, x, ax_y + 36, lsize, cream_ax, la * ruler_a, align="center")
 
-    # 9. Info area (top-left, borderless) + Miss Claude portrait (right side on major problems!)
-    claude_presence = 0.0
+    # 9. Editorial copy, central process illustration, and its dated archival still.
     for bt in BEATS:
-        if not (bt["open"] - 0.2 <= t <= bt["close"] + 0.4) or ov > 0.5:
-            continue
-        if spec.show_claude and bt.get("claude") and has_claude_pose(bt.get("claude")):
-            claude_presence = max(claude_presence, _draw_miss_claude(ctx, bt, t, ov, spec, cd_on))
+        if bt["open"] <= t <= bt["close"] + .16 and ov < .5:
+            draw_chapter(ctx, bt, spec, t, ov, pal_color("cream", T), frame_refs, wrap)
 
-        a_txt = float(smooth((t - bt["open"] - 0.3) / 0.4)) * (1 - float(smooth((t - bt["close"]) / 0.3)))
-        y_end = WIN["desc_y"] + 190
-        if a_txt > 0.01:
-            y_end = max(y_end, draw_window_text(ctx, bt, a_txt * (1 - ov), T))
-        col = tuple(mix(hx("#f2c98a"), pal_color("cream", T), 0.6))
-        win = bt.get("win")
-        setb = bool(bt.get("setback"))
-        if win and win[0] == "viz":
-            kind, src, frozen = win[1], win[2], win[3]
-            life = max(0.0, t - bt["open"])
-            tt_, p_ = (src["lead"] + 0.8, 1.0) if frozen else (life, life / bt["lead"])
-            vcol = tuple(mix(np.array(col), hx(COLD_HEX), 0.85)) if setb else col
-            # Render viz natively at VS * sc (940x940 in 4K!)
-            vpx = int(round(VS * sc))
-            vs = cairo.ImageSurface(cairo.FORMAT_ARGB32, vpx, vpx)
-            vc = cairo.Context(vs); vc.scale(sc, sc)
-            viz_draw(kind, vc, p_, tt_, vcol, refs=frame_refs)
-            # Soft bloom computed on half-res alpha for speed + smooth glow
-            alpha_v = surf_alpha(vs)
-            if sc > 1.0:
-                alpha_half = alpha_v[::2, ::2]
-                halo_a = np.clip(gaussian_filter(alpha_half, 5.0) * 1.2, 0, 0.6)
-                halo = surf_from(np.array(vcol), halo_a, dither=False, refs=frame_refs)
-                halo_sc = 2.0 / sc
-            else:
-                halo = surf_from(np.array(vcol), np.clip(gaussian_filter(alpha_v, 5.0) * 1.2, 0, 0.6), dither=False, refs=frame_refs)
-                halo_sc = 1.0 / sc
-            k0 = WIN["viz_s"] / VS
-            cx0, cy0 = WIN["x"] + WIN["w"] / 2, WIN["viz_y"] + WIN["viz_s"] / 2
-            a_win = float(smooth(life / 0.6)) * (1 - float(smooth((t - bt["close"]) / 0.3))) * (1 - ov)
-            flies = not frozen and not setb
-            fly = float(smooth((t - (bt["at"] - INJECT)) / INJECT)) if flies else 0.0
-            dim = (float(smooth(fly / 0.2)) if t <= bt["at"] else 1 - float(smooth((t - bt["at"] - 0.2) / 0.6))) if flies else 0.0
-            wa = a_win * (1 - 0.92 * dim) * (0.7 if frozen else 1.0)
-            ctx.save(); ctx.translate(cx0 - VS * k0 / 2, cy0 - VS * k0 / 2); ctx.scale(k0, k0)
-            ctx.save(); ctx.scale(halo_sc, halo_sc); ctx.set_source_surface(halo, 0, 0); ctx.paint_with_alpha(0.8 * wa); ctx.restore()
-            ctx.save(); ctx.scale(1.0 / sc, 1.0 / sc); ctx.set_source_surface(vs, 0, 0); ctx.paint_with_alpha(wa); ctx.restore()
-            ctx.restore()
-            if flies and fly > 0 and t <= bt["at"]:
-                u = fly
-                cxp, cyp = mix(cx0, hxp, 0.5), min(cy0, hyp) - 60
-                cx_ = (1 - u) ** 2 * cx0 + 2 * (1 - u) * u * cxp + u * u * hxp
-                cy_ = (1 - u) ** 2 * cy0 + 2 * (1 - u) * u * cyp + u * u * hyp
-                k = k0 * (1 - 0.94 * u)
-                va = a_win * (1 - 0.6 * u)
-                ctx.save(); ctx.translate(cx_ - VS * k / 2, cy_ - VS * k / 2); ctx.scale(k, k)
-                ctx.save(); ctx.scale(halo_sc, halo_sc); ctx.set_source_surface(halo, 0, 0); ctx.paint_with_alpha(0.8 * va); ctx.restore()
-                ctx.save(); ctx.scale(1.0 / sc, 1.0 / sc); ctx.set_source_surface(vs, 0, 0); ctx.paint_with_alpha(va); ctx.restore()
-                ctx.restore()
-        elif win and win[0] == "img":
-            ps = photo_surface(win[1], max_w=int(420 * sc), max_h=int(330 * sc), mono=bt["year"] < 2012.7 or setb, cold=setb)
-            pw_, ph_ = ps.get_width() / sc, ps.get_height() / sc
-            ctx.save(); ctx.translate(WIN["x"] + WIN["w"] / 2 - pw_ / 2, WIN["viz_y"] + WIN["viz_s"] / 2 - ph_ / 2)
-            ctx.scale(1.0 / sc, 1.0 / sc); ctx.set_source_surface(ps, 0, 0)
-            ctx.paint_with_alpha(a_txt * (1 - ov) * (0.8 if win[3] else 1.0)); ctx.restore()
-        elif bt.get("readout"):
-            big, small = bt["readout"]
-            a = a_txt * (1 - ov)
-            gt = glow_text(big, 136, GOLD_HEX, True, sc)
-            if gt[1] > 550:
-                gt = glow_text(big, int(136 * 530 / gt[1]), GOLD_HEX, True, sc)
-            paint_glow_text(ctx, gt, WIN["x"] - 20, WIN["viz_y"] + 30, a)
-            text(ctx, small, WIN["x"] + 14, WIN["viz_y"] + 30 + gt[2] - 30, 32, pal_color("cream", T), a)
-        if bt.get("cat") and a_txt > 0.01:
-            gold = hx(GOLD_HEX)
-            bx, by, bw_, bh_ = WIN["x"] + 14, WIN["y"] - 14, measure_advance(ctx, bt["cat"], SERIF, 24, bold=True) + 22, 34
-            ctx.set_source_rgba(0.06, 0.05, 0.04, 0.78 * a_txt * (1 - ov)); ctx.rectangle(bx, by, bw_, bh_); ctx.fill()
-            ctx.set_source_rgba(*gold, 0.85 * a_txt * (1 - ov)); ctx.set_line_width(1.4); ctx.rectangle(bx, by, bw_, bh_); ctx.stroke()
-            text(ctx, bt["cat"], bx + 11, by + 25, 24, gold, a_txt * (1 - ov), bold=True)
-
-    # 10. Active node labels (smooth clamped centering — never flips left/right mid-flight!) & optional side photos
+    # 10. Active node labels (smooth clamped centering - never flips left/right mid-flight!) & optional side photos
     ov_fade_live = 1.0 - float(smooth(ov / 0.35))
     active_labels: list[tuple[float, float, float]] = []
-    max_label_x = 1405.0 if (spec.show_claude and spec.orient == "landscape") else (W - 40.0)
+    max_label_x = 1394 if spec.orient == "landscape" else 714
     for bt in BEATS:
         dt = t - bt["at"]
         if has_line and -0.1 < dt < bt["close"] - bt["at"] + 0.8 and ov_fade_live > 0.01:
             a = float(smooth(dt / 0.45)) * (1 - float(smooth((t - (bt["close"] - 0.05)) / 0.65))) * ov_fade_live
             if a > 0.01:
                 x, y = float(sx(cam, min(bt["year"], T))), float(line_y(cam, min(bt["year"], T)))
-                if bt.get("setback"):
-                    text(ctx, bt["label"], x, y + 72, 34, hx(COLD_HEX), a * 0.95, align="center")
-                    active_labels.append((x, y + 72, a))
-                else:
-                    lw = measure_advance(ctx, bt["label"], SERIF, 34, bold=False)
-                    # Continuously clamped center below the node — zero sudden alignment teleports
-                    cx_l = max(cam["x_left"] + lw * 0.5 + 8.0, min(x, max_label_x - lw * 0.5))
-                    text(ctx, bt["label"], cx_l, y + 54, 34, pal_color("cream", T), a, align="center")
-                    active_labels.append((cx_l, y + 54, a))
-        if has_img(bt.get("image")) and not bt.get("card") and not (spec.show_claude and bt.get("claude")) and -0.1 < dt < PHOTO_SPAN and ov_fade_live > 0.01:
-            fade_start = PHOTO_SPAN * 0.77
-            fade_dur = PHOTO_SPAN * 0.23
-            a = float(smooth(dt / 0.6) * (1 - smooth((dt - fade_start) / fade_dur)))
-            if t > bt["close"]:
-                a *= 1 - float(smooth((t - bt["close"]) / 0.4))
-            pr_, py0_, pmw_, pmh_ = spec.layout["photo"]
-            ps = photo_surface(bt["image"], max_w=int(pmw_ * sc), max_h=int(pmh_ * sc), mono=bt["year"] < 2012.7)
-            pw_, ph_ = ps.get_width() / sc, ps.get_height() / sc
-            ctx.save()
-            ctx.translate(W - pr_ - pw_, py0_ + (pmh_ - ph_) / 2 - 4 * dt + (92 if cd_on else 0))
-            ctx.scale(1.0 / sc, 1.0 / sc); ctx.set_source_surface(ps, 0, 0)
-            ctx.paint_with_alpha(a * ov_fade_live); ctx.restore()
+                size_l = 30
+                lw = measure_advance(ctx, bt["label"], SERIF, size_l, bold=False)
+                cx_l = max(cam["x_left"] + lw*.5 + 8, min(x, max_label_x - lw*.5))
+                # Reserve the full width of the moving label, including steep
+                # climbs and valleys where the line runs below the node.
+                nearby = ys[(xs >= cx_l - lw*.5 - 6) & (xs <= cx_l + lw*.5 + 6)]
+                baseline = max(y, float(nearby.max()) if nearby.size else y) + 50
+                color = hx(COLD_HEX) if bt.get("setback") else pal_color("cream", T)
+                text(ctx, bt["label"], cx_l, baseline, size_l, color, a, align="center")
+                active_labels.append((cx_l, baseline, a))
 
-    # 11. Side flashes (smoothly yields to Miss Claude without vertical snapping) & smooth curve KEEP labels
-    base_cnt_y = hyp + 76.0
-    cnt_y = mix(base_cnt_y, max(base_cnt_y, 705.0), claude_presence) if spec.orient == "landscape" else base_cnt_y
-    fl = flash_layout(t, hxp, hyp, cnt_y + 42.0) if has_line and ov_fade_live > 0.01 else []
-    fl_x0 = min(hxp + 40.0, W - 380.0)
+    # 11. The flash feed has a dedicated column below the archive caption.
+    cnt_y = 675 if spec.orient == "landscape" else 1246
+    fl = flash_layout(t, hxp, hyp, cnt_y) if has_line and ov_fade_live > 0.01 else []
+    fl_x0 = W - (495 if spec.orient == "landscape" else 330)
     fl_top = fl[0][1] - 32.0 if fl else H + 100.0
     fl_vis = max((a for _, _, a, _ in fl), default=0.0)
 
@@ -822,6 +629,8 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
                 dy_fl = float(smooth((fl_top - 10.0 - y) / 50.0))
                 blk_fl = min(1.0, fl_vis / 0.35)
                 clr *= 1.0 - blk_fl * (1.0 - max(dx_fl, dy_fl))
+            if x+measure_advance(ctx, name, SERIF, 24) + 12 > fl_x0 and y > fl_top-58:
+                clr *= 1.0 - fl_vis
             # Smoothly yield to higher-priority KEEP anchors (fixed order => zero ghost overlap & zero cascades!)
             for px, py, pa in placed_keep:
                 d = max(abs(x - px) / 160.0, abs(y - py) / 46.0)
@@ -832,14 +641,14 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
             if a > 0.025:
                 placed_keep.append((x, y, a))
                 cold = name.endswith("寒冬")
-                text(ctx, name, x + 10, y + 34, 24, hx(COLD_HEX) if cold else pal_color("cream", T), 0.58 * a)
+                text(ctx, name, x + 10, y + 34, 24, hx(COLD_HEX) if cold else pal_color("cream", T), 0.74 * a)
 
     # 12. Side flashes
     if has_line and ov_fade_live > 0.01:
         for fi, (f, y, a, h_) in enumerate(fl):
             if y > H - 40:
                 continue
-            a = a * ov_fade_live * ((1.0 - claude_presence) if (fi >= 4 and spec.orient == "landscape") else 1.0)
+            a = a * ov_fade_live
             if a <= 0.01:
                 continue
             x0 = fl_x0
@@ -848,7 +657,7 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
             text(ctx, f["dl"], x0, y, 22, gold, 0.9 * a, font=LATIN)
             xn = x0 + (62 if len(f["dl"]) <= 5 else 80)
             nc = mix(gold, pal_color("cream", T), float(smooth((age - 0.2) / 0.6)))
-            text(ctx, f["name"], xn, y, 27, nc, a, bold=True)
+            fit(ctx, f["name"], xn, y, 27, W-xn-35, nc, a, bold=True)
             xt = x0
             if f["tag"]:
                 tc = pal_color("cream", T) if f["tag"] in ("新闻", "论文") else gold
@@ -857,7 +666,7 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
                 ctx.rectangle(x0, y + 14, e.x_advance + 12, 26); ctx.stroke()
                 xt = x0 + e.x_advance + 22
             if f["text"]:
-                text(ctx, f["text"], xt, y + 33, 23, pal_color("cream", T), 0.75 * a)
+                fit(ctx, f["text"], xt, y + 33, 23, W-xt-35, pal_color("cream", T), 0.82 * a)
             for k_, (ys_, lab_) in enumerate(FLASH_SRC.get(f["name"], ())):
                 ag = age - 0.06 * k_
                 if not (0 <= ag < 1.1):
@@ -865,12 +674,12 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
                 fade = 1 - float(smooth((ag - 0.8) / 0.3))
                 x0s, y0s = float(sx(cam, ys_)), float(line_y(cam, ys_))
                 x1s, y1s = float(sx(cam, f["year"])), float(line_y(cam, f["year"]))
-                cxs, cys = (x0s + x1s) / 2, min(y0s, y1s) - 0.2 * abs(x1s - x0s) - 40
+                cxs, cys = (x0s + x1s) / 2, min(y0s, y1s) - 0.16 * abs(x1s - x0s) - 35
                 bz = lambda u: ((1 - u) ** 2 * x0s + 2 * (1 - u) * u * cxs + u * u * x1s,
                                 (1 - u) ** 2 * y0s + 2 * (1 - u) * u * cys + u * u * y1s)
                 ctx.save(); ctx.translate(x0s, y0s); ctx.scale(0.26, 0.26); ctx.translate(-256, -256)
                 ctx.set_source_surface(glow_surface("#ffd978"), 0, 0); ctx.paint_with_alpha(0.85 * fade); ctx.restore()
-                text(ctx, lab_, x0s, y0s - 22 - 26 * (k_ % 2), 22, gold, 0.85 * fade, align="center")
+
                 u_ = float(smooth(ag / 0.7))
                 ctx.set_source_rgba(*gold, 0.28 * fade); ctx.set_line_width(1.4)
                 for j in range(31):
@@ -888,23 +697,24 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
 
     # 13. Top-right clock & unit indicator
     yr, size = clock_str(T)
+    size = min(118, size) if T < 2023 else (104 if T < 2026 else 80)
     gt_c = glow_text(yr, size, "#efe3c6" if pw["cold"] < 0.5 else "#c9d3df", False, sc)
     cy_ = spec.layout["clock_y"]
-    paint_glow_text(ctx, gt_c, W - 40 - gt_c[1] + int(size * 0.5), cy_ - gt_c[3], intro)
-    unit = "单位：年" if T < 2023 else ("单位：月" if T < 2026 else "单位：日")
+    paint_glow_text(ctx, gt_c, W - 60 - gt_c[1] + int(size * 0.5), cy_ - gt_c[3], intro)
+    unit = "时间轴 · 年" if T < 2023 else ("时间轴 · 月" if T < 2026 else "时间轴 · 日")
     hint = None
-    for ty, msg in ((2023.0, "进入「月」为单位"), (2026.0, "进入「日」为单位")):
+    for ty, msg in ((2023.0, "时间刻度 · 月"), (2026.0, "时间刻度 · 日")):
         tt0 = float(np.interp(ty, [k[1] for k in KEYS if k[0] < OVERVIEW[0]], [k[0] for k in KEYS if k[0] < OVERVIEW[0]]))
         if 0 <= t - tt0 < 3.6:
             hint = (msg, float(smooth((t - tt0) / 0.4)) * (1 - float(smooth((t - tt0 - 3.0) / 0.6))))
     if hint:
         gt_h = glow_text(hint[0], 40, GOLD_HEX, True, sc)
-        paint_glow_text(ctx, gt_h, W - 30 - gt_h[1] + 20, cy_ + 50 - gt_h[3] + 10, hint[1] * (1 - ov))
+        paint_glow_text(ctx, gt_h, W - 30 - gt_h[1] + 20, cy_ + 42 - gt_h[3] + 10, hint[1] * (1 - ov))
     elif cd_on:
         ca = float(smooth((T - CD_FROM) / 0.15))
-        text(ctx, "距离 GPT-3.5 上线", W - 40, cy_ + 48, 26, pal_color("cream", T), 0.8 * ca, align="right")
+        text(ctx, "距离 ChatGPT 上线", W - 40, cy_ + 48, 25, pal_color("cream", T), 0.8 * ca, align="right")
         gt_d = glow_text(f"还有 {countdown_days(T)} 天", 46, GOLD_HEX, True, sc)
-        paint_glow_text(ctx, gt_d, W - 40 - gt_d[1] + 23, cy_ + 104 - gt_d[3], ca)
+        paint_glow_text(ctx, gt_d, W - 40 - gt_d[1] + 23, cy_ + 96 - gt_d[3], ca)
     elif has_line and T > 2022.9:
         text(ctx, unit, W - 40, cy_ + 50, 26, pal_color("cream", T), 0.55 * intro * (1 - ov), align="right")
 
@@ -912,8 +722,8 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
     _open_end = 3.4 / PACE_SPEED
     if t < _open_end:
         a = float(smooth(t / (0.3 / PACE_SPEED))) * (1 - float(smooth((t - 2.8 / PACE_SPEED) / (0.5 / PACE_SPEED))))
-        gt_o = glow_text("这条线，就是 AI 的 80 年", 56, "#efe3c6", True, sc)
-        paint_glow_text(ctx, gt_o, (W - gt_o[1]) / 2, 0.62 * H - gt_o[3], a)
+        gt_o = glow_text("一条线，看懂AI的八十余年", 46, "#efe3c6", True, sc)
+        paint_glow_text(ctx, gt_o, (W - gt_o[1]) / 2, (0.64 if spec.orient == "landscape" else 0.60) * H - gt_o[3], a)
 
     # 15. The dramatic stop before ChatGPT
     if STOP[0] <= t < STOP[1] + 0.2 / PACE_SPEED:
@@ -923,69 +733,40 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
         a = float(smooth((t - STOP[0] - 0.5 / PACE_SPEED) / (0.6 / PACE_SPEED))) * (1 - float(smooth((t - STOP[1] + 0.25 / PACE_SPEED) / (0.25 / PACE_SPEED))))
         paint_glow_text(ctx, gt_s, (W - gt_s[1]) / 2, 0.36 * H - gt_s[3], a)
         n_ = countdown_days(T)
-        gt_n = glow_text(f"距离 GPT-3.5 上线，还有 {n_} 天" if n_ > 0 else "GPT-3.5 上线", 52, GOLD_HEX, True, sc)
+        gt_n = glow_text(f"距离 ChatGPT 上线，还有 {n_} 天" if n_ > 0 else "ChatGPT 上线", 52, GOLD_HEX, True, sc)
         paint_glow_text(ctx, gt_n, (W - gt_n[1]) / 2, 0.36 * H + 120 - gt_n[3], a)
 
-    # 16. The manuscript wall ("借过一下。" — triggered early right at the 722 papers flood after Navier–Stokes!)
-    _w_pre = 0.8 / PACE_SPEED
-    if WALL[0] - _w_pre <= t < EXCUSE[1] + 0.5 / PACE_SPEED:
-        wall_veil = float(smooth((t - (WALL[0] - 0.6 / PACE_SPEED)) / (0.45 / PACE_SPEED))) * (1.0 - float(smooth((t - (EXCUSE[1] - 0.1 / PACE_SPEED)) / (0.45 / PACE_SPEED))))
-        if wall_veil > 0.01:
-            ctx.set_source_rgba(0.02, 0.018, 0.015, 0.56 * wall_veil); ctx.paint()
-    if WALL[0] - _w_pre <= t < EXCUSE[1]:
-        fams, famous = math_titles()
-        rng = np.random.default_rng(719)
-        n_all = len(fams)
-        px_, py_ = rng.uniform(-200, W - 80, n_all), rng.uniform(80, H - 260, n_all)
-        appear = np.sort(rng.uniform(0, 1, n_all)) ** 0.8
-        order = rng.permutation(n_all)
-        fill = (t - (WALL[0] - _w_pre)) / (WALL[1] - WALL[0] + _w_pre)
-        burst = max(0.0, t - WALL[1]) * PACE_SPEED
-        for k in range(n_all):
-            if appear[k] > fill:
-                break
-            num, title = fams[order[k]]
-            big = order[k] in famous
-            x, y = px_[k], py_[k]
-            if burst > 0:
-                dx, dy = x - hxp, y - hyp
-                dd = math.hypot(dx, dy) + 1e-3
-                push = 900 * burst * burst + 380 * burst
-                x, y = x + dx / dd * push, y + dy / dd * push
-            age = fill - appear[k]
-            a = min(1.0, age * 8) * (1 - float(smooth(burst / 0.85)))
-            if a <= 0.01:
+    # 16. October catalogue, by result family, after the three withdrawals.
+    if WALL[0] - .25 <= t < EXCUSE[1]:
+        veil = float(smooth((t-WALL[0]+.25)/.38) * (1-smooth((t-EXCUSE[1]+.3)/.3)))
+        ctx.set_source_rgba(*hx("#08131c"), .96*veil)
+        ctx.paint()
+        families, famous = math_titles()
+        cols = 4 if spec.orient == "landscape" else 2
+        stride = (W - 86)/cols
+        travel = max(0, math.ceil(len(families)/cols)*38 - H + 65)
+        phase = float(smooth((t-WALL[0]+.12)/(WALL[1]-WALL[0]+.52)))
+        settle = float(smooth((t-EXCUSE[0]+.1)/.55))
+        # Scroll through the dated catalogue on a baseline grid. Avoid placing
+        # two titles on top of one another, even during the final reveal.
+        for k, (num, title) in enumerate(families):
+            x = 48 + stride*(k%cols)
+            y = 46 + (k//cols)*38 - travel*phase
+            if y < 0 or y > H+30:
                 continue
-            size_m = (38 if big else 22) * (1.6 - 0.6 * min(1.0, age * 6))
-            col = hx(GOLD_HEX) if big else pal_color("cream", T)
-            text(ctx, f"{num}  {title}" if not big else title, x, y, size_m, col, a * (0.95 if big else 0.6), font=LATIN)
-        wall_eqs = (
-            "ζ(½ + it) = 0",
-            "∂u/∂t + (u·∇)u = −∇p + νΔu + f",
-            "rank E(ℚ) = ord L(E, 1)",
-            "3-SAT ∈ DTIME(2^{o(n)})",
-            "VP ≠ VNP",
-            "F_μν = ∂_μ A_ν − ∂_ν A_μ",
-        )
-        for j, eq in enumerate(wall_eqs):
-            a = float(smooth((fill - 0.15 - 0.11 * j) * 5)) * (1 - float(smooth(burst / 0.85)))
-            if a > 0.01:
-                set_font(ctx, MATH_FONT, bold=False, size=52 if j in (0, 2) else 44)
-                ex, ey = (80 + (j * 331) % int(0.68 * W), int(0.2 * H) + (j * 523) % int(0.52 * H))
-                if burst > 0:
-                    dx, dy = ex - hxp, ey - hyp
-                    dd = math.hypot(dx, dy) + 1e-3
-                    push = 900 * burst * burst + 380 * burst
-                    ex, ey = ex + dx / dd * push, ey + dy / dd * push
-                ctx.set_source_rgba(*hx("#f6d99c"), 0.88 * a); ctx.move_to(ex, ey); ctx.show_text(eq)
-        if burst > 0:
-            ctx.save(); ctx.translate(hxp, hyp); bsc = 1.2 + 4 * min(1.0, burst); ctx.scale(bsc, bsc); ctx.translate(-256, -256)
-            ctx.set_source_surface(glow_surface("#ffe7b0"), 0, 0); ctx.paint_with_alpha(max(0.0, 1 - burst / 2.5)); ctx.restore()
-
-    if EXCUSE[0] <= t < EXCUSE[1] + 0.5 / PACE_SPEED:
-        a = float(smooth((t - EXCUSE[0] - 0.08 / PACE_SPEED) / (0.35 / PACE_SPEED))) * (1 - float(smooth((t - EXCUSE[1] + 0.05 / PACE_SPEED) / (0.45 / PACE_SPEED))))
-        gt_e = glow_text("借过一下。", 124, "#fff4d8", True, sc)
-        paint_glow_text(ctx, gt_e, (W - gt_e[1]) / 2, 0.5 * H - gt_e[3] + 40, a)
+            fade = min(1, abs(y-H/2)/245)
+            a = veil * (1 - settle*(1-.45*fade)) * float(smooth(min(y,H-y)/100))
+            text(ctx, num, x, y, 20, hx("#72c7d2"), a, font=LATIN)
+            color = hx("#ffd387") if k in famous else hx("#e0e8ea")
+            if measure_advance(ctx, title, LATIN, 21) > stride-64:
+                title = title[:36].rstrip() + "…"
+                while len(title) > 2 and measure_advance(ctx, title, LATIN, 21) > stride-64:
+                    title = title[:-2].rstrip() + "…"
+            text(ctx, title, x+43, y, 21, color, a*.86, font=LATIN)
+        if settle > 0:
+            text(ctx, "10月7日修订目录", W/2, H/2-77, 29, hx("#82d7d7"), veil*settle, align="center")
+            text(ctx, f"719篇手稿，{len(families)}组成果", W/2, H/2+49, 76,
+                 hx("#ffda91"), veil*settle, align="center", bold=True)
 
     # 17. Final Overview & Closing Compression Lines (pre-solved layout => zero jumping during zoom-out!)
     if ov > 0.01 and has_line:
@@ -998,14 +779,17 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
             ly = y + dy
             ctx.set_source_rgba(1, 0.97, 0.9, a); ctx.arc(x, y, 5, 0, 6.283); ctx.fill()
             ctx.set_source_rgba(*pal_color("cream", T), 0.4 * a); ctx.set_line_width(1)
-            if kind == "up":
+            if kind == "recent":
+                edge = 1450 if spec.orient == "landscape" else 770
+                ctx.move_to(x-6, y)
+                ctx.line_to(edge+18, ly-8)
+                ctx.stroke()
+                text(ctx, name, edge, ly, 24, pal_color("cream", T), a, align="right")
+                text(ctx, dl, edge-wn-12, ly, 20, hx(GOLD_HEX), a, align="right")
+            elif kind == "up":
                 ctx.move_to(x, y - 6); ctx.line_to(x, ly + 8); ctx.stroke()
                 text(ctx, dl, x, ly - 26, 21, hx(GOLD_HEX), a, align="center")
                 text(ctx, name, x, ly + 2, 25, pal_color("cream", T), a, align="center")
-            elif kind == "right":
-                ctx.move_to(x + 6, y); ctx.line_to(x + 26, ly - 8); ctx.stroke()
-                text(ctx, dl, x + 30, ly, 20, hx(GOLD_HEX), a, align="left")
-                text(ctx, name, x + 30 + _wd + 10, ly, 24, pal_color("cream", T), a, align="left")
             else:
                 ctx.move_to(x - 6, y); ctx.line_to(x - 28, ly - 8); ctx.stroke()
                 text(ctx, name, x - 32, ly, 24, pal_color("cream", T), a, align="right")
@@ -1015,7 +799,7 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
         a1 = float(smooth((t - OVERVIEW[1]) / 0.4))
         a2 = float(smooth((t - (OVERVIEW[1] + PACING_UNIT)) / 0.4))
         yb = ax_y + 84
-        x0b, xkb, xtb = float(sx(cam, 1943.95)), float(sx(cam, 2022.915)), float(sx(cam, STORY_END))
+        x0b, xkb, xtb = float(sx(cam, BEATS[0]["year"])), float(sx(cam, CHATGPT)), float(sx(cam, STORY_END))
         cream, gold = pal_color("cream", T), hx(GOLD_HEX)
 
         def brace(xa, xb, col, a_):
@@ -1023,9 +807,9 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
             ctx.move_to(xa, yb - 12); ctx.line_to(xa, yb); ctx.line_to(xb, yb); ctx.line_to(xb, yb - 12); ctx.stroke()
 
         brace(x0b, xkb - 6, cream, 0.7 * a1)
-        text(ctx, "1943 → GPT-3.5：79 年", (x0b + xkb) / 2, yb + 46, 32, cream, 0.9 * a1, align="center")
+        text(ctx, "从1943年到ChatGPT上线约79年", (x0b + xkb) / 2, yb + 46, 32, cream, 0.9 * a1, align="center")
         if a2 > 0:
-            ts_ = np.linspace(2022.915, STORY_END, 160)
+            ts_ = np.linspace(CHATGPT, STORY_END, 160)
             xs_, ys_ = sx(cam, ts_), line_y(cam, ts_)
             ctx.set_source_rgba(*gold, 0.9 * a2); ctx.set_line_width(7)
             ctx.move_to(float(xs_[0]), float(ys_[0]))
@@ -1033,8 +817,11 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
                 ctx.line_to(float(x_), float(y_))
             ctx.stroke()
             brace(xkb, xtb, gold, a2)
-            gt_days = glow_text(f"GPT-3.5 → 至今：{DAYS_SINCE_GPT35} 天", 48, GOLD_HEX, True, sc)
+            gt_days = glow_text(f"ChatGPT 上线后 {DAYS_SINCE_CHATGPT} 天", 48, GOLD_HEX, True, sc)
             paint_glow_text(ctx, gt_days, min(xtb + 27, W - 20) - gt_days[1], yb + 128 - gt_days[3], a2)
+
+    if ov > .98 and spec.orient == "landscape":
+        text(ctx, "曲线按事件权重绘制，仅示意发展节奏", 86, H-41, 23, hx("#abc4cc"), .78 * (ov-.98)/.02)
 
     if t >= CLOSING_T0 and not hide_closing:
         cx0, cy0, cdy = spec.layout["closing"]
@@ -1043,17 +830,16 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
             if a <= 0:
                 continue
             y = cy0 + cdy * k
-            # Float directly on the starry cosmos (zero black backdrop box/curtain!) with crisp text drop-shadow
-            text(ctx, lhs + "：", cx0 + 2.0, y + 2.0, 31, np.array([0.0, 0.0, 0.0]), 0.65 * a)
-            e = text(ctx, lhs + "：", cx0, y, 31, pal_color("cream", T), a)
-            gt_r = glow_text(rhs, 40, GOLD_HEX, True, sc)
-            paint_glow_text(ctx, gt_r, cx0 + e.x_advance - 18, y - gt_r[3] + 6, a)
+            # Keep a common right edge for the elapsed times.
+            gap = 626 if spec.orient == "landscape" else 660
+            fit(ctx, lhs, cx0, y, 30, gap-15, pal_color("cream", T), a)
+            text(ctx, rhs, cx0+gap, y, 35, hx("#ffcf75"), a, bold=True)
         if t >= QUESTION_T:
             a = float(smooth((t - QUESTION_T) / (0.6 / PACE_SPEED)))
             gt_q = glow_text("下一次，还要多久？", 56, "#fff4d8", True, sc)
             paint_glow_text(ctx, gt_q, cx0 - 28, cy0 + cdy * len(CLOSING) + 52 - gt_q[3], a)
 
-    # 16b. Center-stage animated AI breakthrough cutscenes (ChatGPT / DeepSeek / Gemini / Claude!)
+    # Illustrated interludes are composited after every timeline layer.
     if not hide_closing:
         for cs in CUTSCENES:
             if cs["t0"] <= t <= cs["t1"]:
@@ -1069,26 +855,7 @@ def _render_frame(t: float, spec: RenderSpec, hide_closing: bool = False) -> cai
 
 
 def render_frame(t: float, spec: RenderSpec) -> cairo.ImageSurface:
-    s_ = _render_frame(t, spec)
-    shake = 0.0
-    for bt in BEATS:
-        if bt.get("major") and 0 <= t - bt["at"] < 0.45:
-            shake = max(shake, (3 + 6 * min(1.0, bt["major"] / 150)) * (1 - (t - bt["at"]) / 0.45))
-    # Subtle kinetic camera shake when DeepSeek shatters the $60 compute barrier
-    for cs in CUTSCENES:
-        if cs["kind"] == "deepseek_r1" and cs["t0"] <= t <= cs["t1"]:
-            hit_t = cs["t0"] + 0.46 * (cs["t1"] - cs["t0"])
-            if 0 <= t - hit_t < 0.35:
-                shake = max(shake, 8.0 * (1.0 - (t - hit_t) / 0.35))
-    if shake <= 0:
-        return s_
-    out = cairo.ImageSurface(cairo.FORMAT_ARGB32, spec.w, spec.h)
-    c = cairo.Context(out)
-    c.set_source_rgb(0, 0, 0); c.paint()
-    c.set_source_surface(s_, shake * spec.scale * math.sin(t * 91), shake * spec.scale * math.cos(t * 77))
-    c.paint()
-    out.flush()
-    return out
+    return _render_frame(t, spec)
 
 
 def frame_bytes(t: float, spec: RenderSpec) -> bytes:
@@ -1113,13 +880,13 @@ def render_cover(out_path, spec: RenderSpec) -> None:
         tx = 110
         gt1 = glow_text("AI 发展史", 112, GOLD_HEX, True, sc)
         paint_glow_text(ctx, gt1, tx, 175 - gt1[3], 1.0)
-        gt2 = glow_text(f"79 年 vs {DAYS_SINCE_GPT35} 天 · 时间正在加速", 44, "#efe3c6", True, sc)
+        gt2 = glow_text(f"79 年 vs {DAYS_SINCE_CHATGPT} 天 · 时间正在加速", 44, "#efe3c6", True, sc)
         paint_glow_text(ctx, gt2, tx + 10, 265 - gt2[3], 0.95)
-        text(ctx, f"{STORY_START_YEAR} — {STORY_END_DATE.year} · 从人工神经元到生命、具身与千禧前沿", tx + 28, 325, 30, hx("#dcd2be"), 0.85)
+        text(ctx, f"{STORY_START_YEAR} - {STORY_END_DATE.year} · 从人工神经元到科学发现", tx + 28, 325, 30, hx("#dcd2be"), 0.85)
     else:
         gt1 = glow_text("AI 发展史", 104, GOLD_HEX, True, sc)
         paint_glow_text(ctx, gt1, (W - gt1[1]) / 2, 270 - gt1[3], 1.0)
-        gt2 = glow_text(f"79 年 vs {DAYS_SINCE_GPT35} 天", 48, "#efe3c6", True, sc)
+        gt2 = glow_text(f"79 年 vs {DAYS_SINCE_CHATGPT} 天", 48, "#efe3c6", True, sc)
         paint_glow_text(ctx, gt2, (W - gt2[1]) / 2, 360 - gt2[3], 0.95)
 
     s.flush()

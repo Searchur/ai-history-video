@@ -112,11 +112,11 @@ class RenderSpec:
                 x_left=600.0,
                 x_left_ov=90.0,
                 x_head=0.72,
-                y_top=0.53,
-                y_base=0.83,
+                y_top=0.58,
+                y_base=0.82,
                 y_top_ov=0.22,
                 y_base_ov=0.68,
-                clock_y=150,
+                clock_y=132,
                 photo=(26, 220, 460, 330),
                 faction_y=(582, 630),
                 closing=(360, 114, 43),
@@ -128,14 +128,14 @@ class RenderSpec:
             x_left=70.0,
             x_left_ov=70.0,
             x_head=0.64,
-            y_top=0.43,
+            y_top=0.645,
             y_base=0.78,
-            y_top_ov=0.26,
+            y_top_ov=0.43,
             y_base_ov=0.72,
-            clock_y=250,
+            clock_y=141,
             photo=(26, 300, 470, 380),
             faction_y=(712, 760),
-            closing=(60, 310, 58),
+            closing=(60, 238, 58),
             closing_panel=False,
             formula_slots=[(70, 1738, 52), (430, 1822, 48), (110, 1898, 44)],
             claude_box=(595, 300, 455, 605),
@@ -145,9 +145,9 @@ class RenderSpec:
 WIN = dict(x=36, y=96, w=510, title_y=150, viz_y=176, viz_s=360, desc_y=596)
 
 PAL = {
-    "mono": dict(top="#0a0a0a", bot="#141414", glow="#ddd8ce", cream="#dcd7cd", core="#f3f0ea", plate="#cfcac0"),
-    "warm": dict(top="#0b0907", bot="#15110c", glow="#f6d99c", cream="#efe3c6", core="#fff4d8", plate="#efe3c6"),
-    "cold": dict(top="#07090c", bot="#0d1117", glow="#9fb6d0", cream="#c9d3df", core="#e6edf6", plate="#c9d3df"),
+    "mono": dict(top="#101a21", bot="#101316", glow="#ddd8ce", cream="#f5eddc", core="#f3f0ea", plate="#cfcac0"),
+    "warm": dict(top="#102632", bot="#100f19", glow="#f6d99c", cream="#f7ebd5", core="#fff4d8", plate="#9dd6dc"),
+    "cold": dict(top="#09121e", bot="#101c2b", glow="#9fb6d0", cream="#c9d3df", core="#e6edf6", plate="#c9d3df"),
 }
 COLD_HEX = "#9fb3c8"
 GOLD_HEX = "#f2c14e"

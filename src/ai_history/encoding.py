@@ -141,7 +141,8 @@ def video_enc_flags(codec: str, spec: RenderSpec, *, fast_crf: int | None = None
 def container_copy_flags(codec: str, spec: RenderSpec) -> list[str]:
     """Muxing flags for stream-copy concatenation so MP4 tags, timescale & color metadata stay intact."""
     enc = resolve_codec(codec, spec)
-    flags: list[str] = ["-video_track_timescale", str(spec.fps * 1000)]
+    timescale = str(spec.fps * 1000)
+    flags = ["-video_track_timescale", timescale, "-movie_timescale", timescale]
     if spec.hdr:
         flags.extend([
             "-color_primaries", "bt2020",
@@ -162,12 +163,21 @@ def container_copy_flags(codec: str, spec: RenderSpec) -> list[str]:
     return flags
 
 
-def concat_segments(parts: list[Path], out_path: Path, list_path: Path, codec: str, spec: RenderSpec) -> None:
-    """Losslessly concatenate identically-encoded MP4 chunks while preserving HDR10/SDR metadata."""
+def concat_segments(
+    parts: list[tuple[Path, int]], out_path: Path, list_path: Path, codec: str, spec: RenderSpec
+) -> float:
+    """Join (file, frame count) pairs without re-encoding and return the actual running time."""
     ff = ffmpeg_bin()
+    frames = elapsed_us = 0
     with open(list_path, "w", encoding="utf-8") as fh:
-        for p in parts:
-            fh.write(f"file '{Path(p).resolve().as_posix()}'\n")
+        for path, count in parts:
+            # MP4 container durations can be rounded to ms. FFconcat accepts microseconds.
+            # Round cumulative boundaries so even long runs stay on the original frame grid.
+            frames += count
+            end_us = round(frames * 1_000_000 / spec.fps)
+            escaped = path.resolve().as_posix().replace("'", "'\\''")
+            fh.write(f"file '{escaped}'\nduration {end_us - elapsed_us}us\n")
+            elapsed_us = end_us
     subprocess.run(
         [
             ff, "-loglevel", "error", "-y",
@@ -178,6 +188,7 @@ def concat_segments(parts: list[Path], out_path: Path, list_path: Path, codec: s
         ],
         check=True,
     )
+    return frames / spec.fps
 
 
 def mux_optional_audio(
@@ -197,20 +208,26 @@ def mux_optional_audio(
     if not audio.exists():
         raise FileNotFoundError(f"Audio file not found: {audio}")
     ff = ffmpeg_bin()
-    fade_st = max(0.0, dur - 3.0)
+    rate = int(BILIBILI_AUDIO_RATE)
+    samples = round(dur * rate)
+    fade = min(samples, 3 * rate)
+    # Limit only the looping audio. Rebuild timestamps after loudnorm's variable-size buffers.
+    filters = (
+        f"loudnorm=I=-14:TP=-1.5:LRA=11,aresample={rate},atrim=end_sample={samples},"
+        f"asetpts=N/SR/TB,afade=t=out:ss={samples - fade}:ns={fade}"
+    )
     subprocess.run(
         [
             ff, "-loglevel", "error", "-y",
             "-i", str(video),
             "-stream_loop", "-1", "-i", str(audio),
-            "-map", "0:v", "-map", "1:a",
+            "-map", "0:v:0", "-map", "1:a:0",
             "-c:v", "copy",
-            "-af", f"afade=t=out:st={fade_st:.2f}:d=3,loudnorm=I=-14:TP=-1.5:LRA=11",
+            "-af", filters,
             "-c:a", "aac",
             "-b:a", audio_bitrate,
             "-ar", BILIBILI_AUDIO_RATE,
             "-ac", BILIBILI_AUDIO_CHANNELS,
-            "-t", f"{dur:.3f}",
             *container_copy_flags(codec, spec),
             str(final),
         ],

@@ -9,7 +9,7 @@
 - **全量视觉与字体资产本地预置，构建零下载**
   - `assets/fonts/` 内置全部 **4 个** SIL OFL 1.1 开源字体（`NotoSerifSC-VF.ttf` 思源宋体可变字重、`STIXTwoText-Regular.ttf` / `Bold.ttf`、`STIXTwoMath-Regular.ttf`），由 `fonts.py` 在进程内直接加载到 Cairo（Windows DirectWrite / macOS CoreText / Linux Fontconfig），无需系统安装也无需联网下载，并自带跨字体缺字自动回退（如 `Erdős`、`≠`）。详见 [`assets/fonts/LICENSES.md`](assets/fonts/LICENSES.md)。
   - `assets/images/` 与 `assets/images/press/` 内置全部 **43 张** 精选视觉素材（5 张分时代硬件底板 + 25 张经典论文首页与实验图表 + 13 张历史档案与专题配图），详见 [`assets/images/LICENSES.md`](assets/images/LICENSES.md)。
-  - `assets/claude_chan/` 内置三套暗金学院风角色立绘（`ponder` / `breakthrough` / `riemann`），支持通过 `--no-claude` 切换为纯历史档案图模式。
+  - `assets/characters/`内置8张透明立绘。使用`--no-claude`可隐藏全部角色并保留居中演示。
   - 内置 `imageio-ffmpeg` 自动回退：即使系统 PATH 未配置 `ffmpeg`，也可开箱即跑。
 - **双档输出预设：B 站正式版（4K 60fps HDR10） & 快速测试版（720p 30fps SDR）**
   - **正式版（`--profile release`，默认）**：原生 4K `3840×2160`、`60 fps` 恒定帧率（CFR）、**HEVC (H.265) Main 10 (`hvc1`)**、`yuv420p10le` 10-bit、**Rec.2100 PQ (`bt2020` / `smpte2084` / `bt2020nc`)**，通过 `zscale` 做色彩管理转换并写入标准 Mastering Display 与 MaxCLL/MaxFALL SEI 元数据，VBV 峰值限幅 45 Mbps（低于 B 站 60 Mbps 上限），GOP 固定 2 秒（120 帧）。
@@ -19,11 +19,13 @@
   - 所有渲染视频自动在文件名末尾追加 `YYYYMMDD_HHMMSS`（精确到分秒，如 `output/ai_history_test_720p30_20261220_200512.mp4`），并内置同名序号防覆盖保护，新生成视频永不覆盖旧文件。
   - 所有封面页（`cover` 与 `assemble`）统一输出到 `output/` 目录（如 `output/cover_landscape_4k_20261220_200512.jpg`）。
   - `output/` 及常见视频后缀（`*.mp4 / *.mkv / *.mov / *.webm` 等）均已写入 `.gitignore`，输出不进入 Git 同步。
-- **全领域时间轴 + 6 段动漫角色居中破局动画（1.2× 紧凑节奏）**
-  - 覆盖对话、博弈、生命科学（AlphaFold 2 / AlphaGenome 登《自然》）、具身机器人（宇树进厂与春晚武术 / Gemini Robotics / Atlas）、视频与世界模型、长程编程智能体（Claude Code / Opus 4.6 12 小时任务）、万亿开源集群（DeepSeek-V4 / Qwen3.8-2.4T / Kimi K3）、定量物理（BootLoops）与千禧数学难题；并将「借过一下。」手稿墙提前至 Navier–Stokes 破冰后的 722 篇手稿井喷节点。
-  - 在 6 个里程碑节点居中切入专属动漫角色剧情过场动画（ChatGPT 白龙娘、DeepSeek 鲸鱼娘、Gemini 四角星猫娘 ×2、ChatGPT Navier–Stokes 驯服湍流、Claude 橘发大小姐黎曼猜想），全片按 `1.2×` 紧凑节奏编排（约 5 分钟）。
+- **时间轴和七段角色动画**
+  - 正片约5分40秒，覆盖1943年至2026年12月19日。271条里程碑用于绘制曲线，66个主场景和130条快讯由时间表编排。曲线高度取决于叙事权重，仅示意发展节奏。年月精度的事件按月中定位，只知年份时按年中定位。
+  - 日期、图注和出处见[早期主线及配图](docs/history-early.md)、[早期快讯与前驱关系](docs/audit-through-2022.md)、[2023-2025年核查](docs/audit-2023-2025.md)和[2026年校勘](docs/audit-2026.md)。
+  - 中上区随事件播放原理图、对照图或档案。七段过场分别示范对话写作、24点、几何作图、调控信号、流体涡旋、临界线和椭圆曲线。演示由程序绘制，角色为同人形象。10月手稿墙按10月7日修订目录展示372组标题。
   - `assets/characters/` 已内置 8 张高分辨率透明通道动漫立绘，提取自开源项目 [`lmy414/ai-chan-sheets`](https://github.com/lmy414/ai-chan-sheets) 的 **CC BY-NC-SA 4.0** 设定图，角色原设署名 **ZipZipPipe（胖次狐）**，详见 [`assets/characters/README.md`](assets/characters/README.md)。
 - **自由搭配任意背景音乐**
+  - `music/`和`assets/music/`均留在本机，Git忽略任意层级的同名音乐目录。
   - 默认输出纯净无声 MP4，方便直接导入剪映、Premiere、DaVinci Resolve 自由配乐。
   - 也可通过 `--audio path/to/music.mp3` 一键混入本地音频，自动循环/裁切、结尾 3 秒淡出、`-14 LUFS` 响度标准化，并以符合 B 站规范的 **AAC 立体声 48 kHz（正式版 320 kbps / 测试版 192 kbps）** 封装。
 
@@ -60,7 +62,7 @@ ai-history-video/
 │   ├── milestones.csv              # 核实时间轴里程碑数据（可持续追加更新）
 │   ├── builds_on.csv               # 技术前置依赖图谱
 │   ├── quotes.csv                  # 核实原话与背景故事
-│   └── openai_math_families.json   # 片尾手稿墙标题库
+│   └── openai_math_families.json   # 10月7日手稿墙标题库
 ├── assets/
 │   ├── fonts/                      # 本地预置 4 个开源字体（Noto Serif SC + STIX Two Text/Math）
 │   │   └── LICENSES.md             # 字体来源与 SIL OFL 1.1 授权说明
@@ -75,7 +77,8 @@ ai-history-video/
     ├── config.py                   # 路径、release/test 预设、HDR10 参数与配色
     ├── data_loader.py              # 动态时间边界、里程碑曲线 I(t) 与数据加载
     ├── timeline.py                 # 全片时间轴、主节点、侧边快讯与节奏编排
-    ├── formulas.py                 # 背景飘浮经典数学公式
+    ├── stage.py                    # 主场景排版、图注和分步演示
+    ├── cutscenes.py                # 七段角色动画和对应的动态示意图
     ├── viz.py                      # 各类算法与数学突破动态可视化
     ├── graphics.py                 # 4K 表面工具、时代底板与立绘羽化合成
     ├── renderer.py                 # 主帧渲染器与 4K 封面生成器
@@ -95,6 +98,7 @@ uv sync --python 3.12
 
 # 2. 校验本地全部数据、内置字体与视觉素材完整性
 uv run ai-history check --strict
+uv run python -m unittest discover -s tests
 
 # 3. 渲染测试版全片（720p 30fps SDR，输出 output/ai_history_test_720p30_YYYYMMDD.mp4）
 uv run ai-history --profile test assemble --jobs 12
@@ -107,7 +111,7 @@ uv run ai-history --profile release assemble --jobs 12 --audio path/to/music.mp3
 
 # 6. 生成原生 4K 封面或抽取指定秒数预览图
 uv run ai-history cover
-uv run ai-history --profile test snap 9.2 125.1 144.5 198.6 275.7 298.9 320.0
+uv run ai-history --profile test snap 1.8 119 164.7 211.8 231.4 250.9 290.1 312.9 320.7 337
 ```
 
 ### 常用参数
@@ -119,7 +123,7 @@ uv run ai-history --profile test snap 9.2 125.1 144.5 198.6 275.7 298.9 320.0
 | `--fps <INT>` | 覆盖预设帧率（如 `60`、`30`） |
 | `--hdr` / `--sdr` | 强制启用 HDR10（10-bit PQ）或 SDR（8-bit Rec.709） |
 | `--orient landscape \| portrait` | 横屏 16:9 或竖屏 9:16（默认 `landscape`） |
-| `--no-claude` | 关闭右侧角色立绘，改显示对应节点历史/论文图 |
+| `--no-claude` | 隐藏过场角色，居中显示动态图解 |
 | `--name <STEM>` | 自定义输出文件名前缀（自动追加 `_YYYYMMDD`） |
 | `--date YYYYMMDD` / `--no-date` | 自定义日期后缀或关闭自动日期后缀 |
 | `--audio <PATH>` | 为 `render` / `assemble` 混入任意本地音乐文件 |
@@ -134,7 +138,8 @@ uv run ai-history --profile test snap 9.2 125.1 144.5 198.6 275.7 298.9 320.0
 
 1. 在 `data/milestones.csv` 中按 `YYYY-MM-DD` 格式追加新事件（时间轴终点与天数统计会自动跟随更新）。
 2. 在 `src/ai_history/timeline.py` 的 `KEYS` / `BEATS` / `FLASH` / `LANDMARKS` 中按需补充主镜头或侧边快讯。
-3. 将新配图放入 `assets/images/` 并在 `assets/images/LICENSES.md` 记录来源，运行 `uv run ai-history check --strict` 验证即可。
+3. 将新配图放入 `assets/images/` 并在 `assets/images/LICENSES.md` 记录来源，运行 `uv run ai-history check --strict
+uv run python -m unittest discover -s tests` 验证即可。
 
 ---
 

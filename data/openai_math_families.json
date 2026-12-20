@@ -1,5 +1,5 @@
 {
-"source": "github.com/openai/math CONTENTS.md (Apache-2.0), fetched 2026-10-18; family titles as published",
+"source": "https://github.com/openai/math/blob/fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb/CONTENTS.md (Apache-2.0), 2026-10-07 snapshot, 719 manuscripts in 372 families. Titles adapted to plain text.",
 "families": [
 [
 "001",
@@ -171,7 +171,7 @@
 ],
 [
 "043",
-"P = W for fixed-determinant SLn moduli spaces"
+"P = W for fixed-determinant SL(n) moduli spaces"
 ],
 [
 "044",
@@ -287,7 +287,7 @@
 ],
 [
 "075",
-"The Llog L Fourier-convergence conjecture"
+"The L log L Fourier-convergence conjecture"
 ],
 [
 "076",
@@ -331,7 +331,7 @@
 ],
 [
 "086",
-"An L3 bound for the trilinear Hilbert transform"
+"An L³ bound for the trilinear Hilbert transform"
 ],
 [
 "087",
@@ -343,7 +343,7 @@
 ],
 [
 "089",
-"Bounded-distortion L1 embeddings of planar and bounded-treewidth graphs"
+"Bounded-distortion L₁ embeddings of planar and bounded-treewidth graphs"
 ],
 [
 "090",
@@ -351,7 +351,7 @@
 ],
 [
 "091",
-"Logarithmic and Lp Brunn–Minkowski inequalities and the B-conjecture"
+"Logarithmic and L_p Brunn–Minkowski inequalities and the B-conjecture"
 ],
 [
 "092",
@@ -363,7 +363,7 @@
 ],
 [
 "094",
-"Subpolynomial dimension reduction in Lp"
+"Subpolynomial dimension reduction in L_p"
 ],
 [
 "095",
@@ -399,7 +399,7 @@
 ],
 [
 "103",
-"Exact derandomization of logarithmic space: mathsf L=mathsf{RL}=mathsf{BPL}"
+"Exact derandomization of logarithmic space: L = RL = BPL"
 ],
 [
 "104",
@@ -423,7 +423,7 @@
 ],
 [
 "109",
-"Integer multiplication below nlog n"
+"Integer multiplication below n log n"
 ],
 [
 "110",
@@ -503,7 +503,7 @@
 ],
 [
 "130",
-"Exact Fourier transforms below nlog n"
+"Exact Fourier transforms below n log n"
 ],
 [
 "131",
@@ -587,7 +587,7 @@
 ],
 [
 "151",
-"A C1 counterexample to the entropy conjecture"
+"A C¹ counterexample to the entropy conjecture"
 ],
 [
 "152",
@@ -883,7 +883,7 @@
 ],
 [
 "226",
-"The double-dimer loop ensemble converges to CLE4"
+"The double-dimer loop ensemble converges to CLE₄"
 ],
 [
 "227",
@@ -1075,7 +1075,7 @@
 ],
 [
 "274",
-"Parity is not in QAC0"
+"Parity is not in QAC⁰"
 ],
 [
 "275",
@@ -1147,7 +1147,7 @@
 ],
 [
 "292",
-"Kirchberg's mathcal O_2 norm-ultrapower embedding problem"
+"Kirchberg's 𝒪₂ norm-ultrapower embedding problem"
 ],
 [
 "293",
@@ -1307,15 +1307,15 @@
 ],
 [
 "332",
-"Metric Markov cotype of ℓ1 and Hilbert-space Lipschitz extension"
+"Metric Markov cotype of ℓ₁ and Hilbert-space Lipschitz extension"
 ],
 [
 "333",
-"Smooth isometric immersions of surfaces into ℝ4"
+"Smooth isometric immersions of surfaces into ℝ⁴"
 ],
 [
 "334",
-"A smooth surface metric with no local isometric immersion in ℝ3"
+"A smooth surface metric with no local isometric immersion in ℝ³"
 ],
 [
 "335",
@@ -1371,7 +1371,7 @@
 ],
 [
 "348",
-"Nonnegative-curvature Einstein classification and an L2 topological gap"
+"Nonnegative-curvature Einstein classification and an L² topological gap"
 ],
 [
 "349",
@@ -1443,7 +1443,7 @@
 ],
 [
 "366",
-"The planar Mumford–Shah regularity conjecture and local weak-L4 gradient bounds"
+"The planar Mumford–Shah regularity conjecture and local weak-L⁴ gradient bounds"
 ],
 [
 "367",
@@ -1487,43 +1487,7 @@
 ],
 [
 "377",
-"Interior C^{1,alpha} regularity for infinity-harmonic functions"
-],
-[
-"378",
-"Refutation of the Exponential Time Hypothesis (Lean 4)"
-],
-[
-"379",
-"Four-dimensional pure Yang–Mills existence"
-],
-[
-"380",
-"The Riemann Hypothesis (17M-line Lean formalization)"
-],
-[
-"381",
-"Valiant's Conjecture: VP ≠ VNP"
-],
-[
-"382",
-"Explicit bounds for the abc conjecture"
-],
-[
-"383",
-"Extended Riemann Hypothesis for Dedekind zeta functions"
-],
-[
-"384",
-"Schanuel's conjecture and Mumford–Tate"
-],
-[
-"385",
-"Beal's conjecture (Lean 4)"
-],
-[
-"386",
-"The Birch and Swinnerton-Dyer rank conjecture over ℚ"
+"Interior C^{1,α} regularity for infinity-harmonic functions"
 ]
 ]
 }
