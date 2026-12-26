@@ -2,8 +2,11 @@
 __pycache__/
 *.pyc
 *.pyo
-output/
-music/
+/output/*
+!/output/.gitkeep
+/music/*
+!/music/.gitkeep
+assets/music/
 *.mp4
 *.mkv
 *.mov
