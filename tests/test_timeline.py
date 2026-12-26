@@ -16,8 +16,8 @@ import numpy as np
 
 from ai_history import data_loader as dates
 from ai_history import timeline as tl
-from ai_history.assets import audit_assets, ffmpeg_bin, required_all_images
-from ai_history.config import DATA_DIR, IMG_DIR, RenderSpec
+from ai_history.assets import OPTIONAL_CHARACTER_SPRITES, audit_assets, ffmpeg_bin, required_all_images
+from ai_history.config import CHAR_DIR, DATA_DIR, IMG_DIR, RenderSpec
 from ai_history.cutscenes import DIAGRAMS, SCENES
 from ai_history.encoding import concat_segments, mux_optional_audio, video_enc_flags
 from ai_history.fonts import FONT_FILES, REQUIRED_FONT_FILES
@@ -95,7 +95,19 @@ class ContentTests(unittest.TestCase):
         self.assertEqual(set(SCENES), set(DIAGRAMS))
         for cs in tl.CUTSCENES:
             self.assertTrue(any(b["year"] == cs["date"] and b["close"] == cs["t0"] for b in tl.BEATS))
-        self.assertFalse(audit_assets()["char_issues"])
+        char_inventory = {
+            p.relative_to(CHAR_DIR).as_posix()
+            for p in CHAR_DIR.rglob("*")
+            if p.suffix.lower() in {".jpg", ".png"}
+        }
+        self.assertEqual(char_inventory, set(OPTIONAL_CHARACTER_SPRITES))
+        for kind, (_, profile, front, *_) in SCENES.items():
+            for pose in (profile, front):
+                with self.subTest(kind=kind, pose=pose):
+                    self.assertIn(f"{pose}.png", char_inventory)
+        audit = audit_assets()
+        self.assertEqual(audit["char_present"], audit["char_total"])
+        self.assertFalse(audit["char_issues"])
 
     def test_october_catalogue_is_the_dated_revision(self):
         families, _ = dates.math_titles()

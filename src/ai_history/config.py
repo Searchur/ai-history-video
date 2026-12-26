@@ -14,8 +14,6 @@ ASSETS_DIR = ROOT / "assets"
 FONTS_DIR = ASSETS_DIR / "fonts"
 CHAR_DIR = ASSETS_DIR / "characters"
 IMG_DIR = ASSETS_DIR / "images"
-CLAUDE_DIR = ASSETS_DIR / "claude_chan"
-COVER_DIR = ASSETS_DIR / "cover"
 OUTPUT_DIR = ROOT / "output"
 
 # Unified offline bundled fonts in assets/fonts/ (all SIL OFL 1.1; loaded in-process by fonts.py)
@@ -56,14 +54,14 @@ PROFILES = {
 @dataclass(frozen=True)
 class RenderSpec:
     """Target output geometry & dynamic range. All layout math operates in logical 1080p coordinates,
-    while Cairo vector drawing, glow text, math formulas, viz surfaces, and portraits
+    while Cairo vector drawing, glow text, viz surfaces, and character portraits
     are rasterized natively at `scale` (2.0 = native 4K 3840x2160)."""
 
     orient: str = "landscape"  # "landscape" | "portrait"
     res: str = "4k"  # "4k" | "1080p" | "720p"
     fps: int = 60
     hdr: bool = True  # True: Rec.2100 PQ 10-bit HDR10 (Bilibili HDR真彩); False: Rec.709 8-bit SDR
-    show_claude: bool = True
+    show_characters: bool = True
 
     @classmethod
     def from_profile(
@@ -74,7 +72,7 @@ class RenderSpec:
         res: str | None = None,
         fps: int | None = None,
         hdr: bool | None = None,
-        show_claude: bool = True,
+        show_characters: bool = True,
     ) -> "RenderSpec":
         p = PROFILES[profile]
         return cls(
@@ -82,7 +80,7 @@ class RenderSpec:
             res=p["res"] if res is None else res,
             fps=p["fps"] if fps is None else fps,
             hdr=p["hdr"] if hdr is None else hdr,
-            show_claude=show_claude,
+            show_characters=show_characters,
         )
 
     @property
@@ -117,12 +115,7 @@ class RenderSpec:
                 y_top_ov=0.22,
                 y_base_ov=0.68,
                 clock_y=132,
-                photo=(26, 220, 460, 330),
-                faction_y=(582, 630),
                 closing=(360, 114, 43),
-                closing_panel=False,
-                formula_slots=[(640, 220, 44), (900, 350, 40), (660, 480, 38)],
-                claude_box=(1430, 215, 455, 605),
             )
         return dict(
             x_left=70.0,
@@ -133,16 +126,9 @@ class RenderSpec:
             y_top_ov=0.43,
             y_base_ov=0.72,
             clock_y=141,
-            photo=(26, 300, 470, 380),
-            faction_y=(712, 760),
             closing=(60, 238, 58),
-            closing_panel=False,
-            formula_slots=[(70, 1738, 52), (430, 1822, 48), (110, 1898, 44)],
-            claude_box=(595, 300, 455, 605),
         )
 
-
-WIN = dict(x=36, y=96, w=510, title_y=150, viz_y=176, viz_s=360, desc_y=596)
 
 PAL = {
     "mono": dict(top="#101a21", bot="#101316", glow="#ddd8ce", cream="#f5eddc", core="#f3f0ea", plate="#cfcac0"),
@@ -166,11 +152,6 @@ def smooth(x):
     return x * x * (3 - 2 * x)
 
 
-def ease_in(x: float) -> float:
-    x = min(max(x, 0.0), 1.0)
-    return x * x * x
-
-
 def ensure_dirs() -> None:
-    for d in (DATA_DIR, FONTS_DIR, CHAR_DIR, IMG_DIR, CLAUDE_DIR, COVER_DIR, OUTPUT_DIR):
+    for d in (DATA_DIR, FONTS_DIR, CHAR_DIR, IMG_DIR, OUTPUT_DIR):
         os.makedirs(d, exist_ok=True)

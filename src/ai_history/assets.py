@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from .config import CHAR_DIR, CLAUDE_DIR, DATA_DIR, FONTS_DIR, IMG_DIR
+from .config import CHAR_DIR, DATA_DIR, FONTS_DIR, IMG_DIR
 from .fonts import REQUIRED_FONT_FILES
 
 REQUIRED_DATA_FILES = (
@@ -18,14 +18,14 @@ REQUIRED_DATA_FILES = (
 )
 
 OPTIONAL_CHARACTER_SPRITES = (
-    "chatgpt_awaken.png",
-    "chatgpt_vortex.png",
-    "deepseek_dive.png",
-    "deepseek_strike.png",
-    "gemini_think.png",
-    "gemini_star.png",
-    "claude_open.png",
-    "claude_riemann.png",
+    "chatgpt/awaken.png",
+    "chatgpt/vortex.png",
+    "deepseek/dive.png",
+    "deepseek/strike.png",
+    "gemini/think.png",
+    "gemini/star.png",
+    "claude/open.png",
+    "claude/riemann.png",
 )
 
 

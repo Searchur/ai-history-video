@@ -12,14 +12,16 @@ All 8 transparent RGBA character sprites in this folder are extracted 1:1 from t
 > 建议在 B 站视频简介中保留以下署名：
 > `AI 娘角色原设：ZipZipPipe（胖次狐）｜设定图：lmy414/ai-chan-sheets（CC BY-NC-SA 4.0，同人非商用）`
 
-## Sprite Mapping
+## Directory Structure & Sprite Mapping
+
+Sprites are organized into per-character subdirectories (`chatgpt/`, `claude/`, `deepseek/`, `gemini/`):
 
 | Cutscene | Pose A (Setup / Approach) | Pose B (Climax / Reveal) | Source Sheet (`lmy414/ai-chan-sheets`) |
 | --- | --- | --- | --- |
-| **ChatGPT 对话写作 (2022.11)** | `chatgpt_vortex.png` | `chatgpt_awaken.png` | `设定图/02_GPT娘_白龙娘` (`A02_侧面` / `A01_正面`) |
-| **DeepSeek-R1 算24点 (2025.01)** | `deepseek_dive.png` | `deepseek_strike.png` | `设定图/03_DeepSeek娘_鲸鱼娘` (`A02_左侧` 镜像 / `A01_正面`) |
-| **Gemini IMO 金牌水平 (2025.07)** | `gemini_think.png` | `gemini_star.png` | `设定图/10_Gemini娘` (`A02_左侧` / `A01_正面`) |
-| **AlphaGenome 调控预测示意 (2026.01)** | `gemini_think.png` | `gemini_star.png` | `设定图/10_Gemini娘` (`A02_左侧` / `A01_正面`) |
-| **ChatGPT Navier–Stokes (2026.09)** | `chatgpt_vortex.png` | `chatgpt_awaken.png` | `设定图/02_GPT娘_白龙娘` (`A02_左侧` 镜像 / `A01_正面`) |
-| **Claude 黎曼猜想 (2026.11)** | `claude_open.png` | `claude_riemann.png` | `设定图/11_Claude娘_Anthropic` (`A02_左侧` / `A01_正面`) |
-| **OpenAI BSD 秩猜想手稿 (2026.12)** | `chatgpt_vortex.png` | `chatgpt_awaken.png` | `设定图/02_GPT娘_白龙娘` (`A02_左侧` 镜像 / `A01_正面`) |
+| **ChatGPT 对话写作 (2022.11)** | `chatgpt/vortex.png` | `chatgpt/awaken.png` | `设定图/02_GPT娘_白龙娘` (`A02_侧面` / `A01_正面`) |
+| **DeepSeek-R1 算24点 (2025.01)** | `deepseek/dive.png` | `deepseek/strike.png` | `设定图/03_DeepSeek娘_鲸鱼娘` (`A02_左侧` 镜像 / `A01_正面`) |
+| **Gemini IMO 金牌水平 (2025.07)** | `gemini/think.png` | `gemini/star.png` | `设定图/10_Gemini娘` (`A02_左侧` / `A01_正面`) |
+| **AlphaGenome 调控预测示意 (2026.01)** | `gemini/think.png` | `gemini/star.png` | `设定图/10_Gemini娘` (`A02_左侧` / `A01_正面`) |
+| **ChatGPT Navier–Stokes (2026.09)** | `chatgpt/vortex.png` | `chatgpt/awaken.png` | `设定图/02_GPT娘_白龙娘` (`A02_左侧` 镜像 / `A01_正面`) |
+| **Claude 黎曼猜想 (2026.11)** | `claude/open.png` | `claude/riemann.png` | `设定图/11_Claude娘_Anthropic` (`A02_左侧` / `A01_正面`) |
+| **OpenAI BSD 秩猜想手稿 (2026.12)** | `chatgpt/vortex.png` | `chatgpt/awaken.png` | `设定图/02_GPT娘_白龙娘` (`A02_左侧` 镜像 / `A01_正面`) |

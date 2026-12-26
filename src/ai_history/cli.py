@@ -53,9 +53,9 @@ def unique_output_path(path: Path) -> Path:
 
 
 def _render_chunk(args: tuple) -> tuple[Path, int]:
-    n0, n1, path, orient, res, fps, hdr, show_claude, codec = args
+    n0, n1, path, orient, res, fps, hdr, show_characters, codec = args
     ensure_fonts_loaded()
-    spec = RenderSpec(orient=orient, res=res, fps=fps, hdr=hdr, show_claude=show_claude)
+    spec = RenderSpec(orient=orient, res=res, fps=fps, hdr=hdr, show_characters=show_characters)
     cmd = [
         ffmpeg_bin(), "-loglevel", "error", "-y",
         "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{spec.w}x{spec.h}", "-r", str(spec.fps), "-i", "-",
@@ -96,7 +96,7 @@ def _render_chunks(
             spec.res,
             spec.fps,
             spec.hdr,
-            spec.show_claude,
+            spec.show_characters,
             codec,
         )
         for i in range(n_chunks)
@@ -305,7 +305,7 @@ def main() -> None:
     dr_grp = ap.add_mutually_exclusive_group()
     dr_grp.add_argument("--hdr", dest="hdr", action="store_true", default=None, help="Force HDR10 (Rec.2100 PQ 10-bit)")
     dr_grp.add_argument("--sdr", dest="hdr", action="store_false", help="Force SDR (Rec.709 8-bit)")
-    ap.add_argument("--no-claude", action="store_true", help="Hide character portraits and centre the animated diagrams")
+    ap.add_argument("--no-characters", action="store_true", help="Hide character portraits and centre the animated diagrams")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p_chk = sub.add_parser("check", help="Validate local data, bundled fonts, visual assets, and timeline scenes")
@@ -350,7 +350,7 @@ def main() -> None:
         res=args.res,
         fps=args.fps,
         hdr=args.hdr,
-        show_claude=not args.no_claude,
+        show_characters=not args.no_characters,
     )
     audio_bitrate = prof["audio_bitrate"]
 

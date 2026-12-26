@@ -1,4 +1,4 @@
-"""4K-native Cairo/NumPy surface utilities, backgrounds, glow text, and Miss Claude portrait compositor."""
+"""4K-native Cairo/NumPy surface utilities, backgrounds, and glow text."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter
 
-from .config import CLAUDE_DIR, IMG_DIR, LATIN, PAL, SERIF, hx, mix, smooth
+from .config import IMG_DIR, LATIN, PAL, SERIF, hx, mix, smooth
 from .fonts import draw_text_runs, measure_advance, set_font
 
 # Only holds arrays backing @lru_cache surfaces (bounded constant count).
@@ -200,48 +200,6 @@ def photo_surface(name: str, max_w: int = 440, max_h: int = 520, mono: bool = Fa
     return surf_from(rgb * (page > 0.01)[..., None], np.clip(alpha, 0, 1))
 
 
-def has_claude_pose(pose: str | None) -> bool:
-    return bool(pose) and (CLAUDE_DIR / f"claude_{pose}.jpg").exists()
-
-
-@lru_cache(maxsize=16)
-def claude_portrait_surface(pose: str, max_w_px: int, max_h_px: int) -> cairo.ImageSurface | None:
-    """Load Miss Claude portrait at native 4K pixel resolution and feather her obsidian background
-    into seamless transparency with soft radial + bottom fade so she blends naturally into the canvas."""
-    path = CLAUDE_DIR / f"claude_{pose}.jpg"
-    if not path.exists():
-        return None
-    im = Image.open(path).convert("RGB")
-    im.thumbnail((max_w_px, max_h_px), Image.LANCZOS)
-    rgb = np.asarray(im, dtype=np.float32) / 255.0
-    h, w = rgb.shape[:2]
-
-    # Subtle warm film grading so she harmonizes seamlessly with the obsidian-gold documentary look
-    rgb = np.clip(rgb * np.array([1.01, 0.99, 0.95], dtype=np.float32), 0.0, 1.0)
-
-    # Smooth elliptical + bottom fade mask so edges dissolve completely into the dark backdrop
-    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-    nx = (xx - w * 0.5) / (w * 0.48)
-    ny = (yy - h * 0.45) / (h * 0.48)
-    ell = 1.0 - smooth((np.sqrt(nx * nx + ny * ny) - 0.72) / 0.28)
-    # Soft bottom feather (waist-up portrait dissolves gracefully at bottom)
-    bot_fade = 1.0 - smooth((yy / h - 0.74) / 0.26)
-    top_fade = smooth((yy / h) / 0.08)
-    left_fade = smooth((xx / w) / 0.12)
-    right_fade = 1.0 - smooth((xx / w - 0.88) / 0.12)
-
-    # Luminance-assisted obsidian edge dissolve: very dark pixels near the periphery fade faster
-    lum = 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
-    bg_dist = smooth((lum - 0.045) / 0.09)
-    edge_zone = 1.0 - ell * bot_fade
-    alpha = ell * bot_fade * top_fade * left_fade * right_fade
-    # Keep bright subject & rim glow crisp, dissolve dark background corners smoothly
-    alpha = np.clip(alpha * (0.28 + 0.72 * np.maximum(bg_dist, 1.0 - edge_zone * 1.4)), 0.0, 1.0)
-    alpha = gaussian_filter(alpha, max(1.0, 1.5 * (w / 450.0)))
-
-    return surf_from(rgb, alpha, dither=False)
-
-
 class _TextExtentProxy:
     __slots__ = ("x_advance",)
 
@@ -296,10 +254,9 @@ def paint_glow_text(ctx: cairo.Context, gtuple, lx: float, ly: float, alpha: flo
 
 @lru_cache(None)
 def diffusion_arrays(n: int = 128) -> tuple[np.ndarray, np.ndarray]:
-    """Target portrait for Stable Diffusion denoising viz: Turing photo if present, else Miss Claude portrait."""
+    """Target portrait for Stable Diffusion denoising viz: Turing photo if present, else procedural silhouette."""
     p_turing = IMG_DIR / "turing_aged16.jpg"
-    p_claude = CLAUDE_DIR / "claude_ponder.jpg"
-    src = p_turing if p_turing.exists() else (p_claude if p_claude.exists() else None)
+    src = p_turing if p_turing.exists() else None
     if src is not None:
         im = Image.open(src).convert("L")
         w0, h0 = im.size

@@ -1,6 +1,7 @@
 """Seven illustrated interludes. All diagrams are drawn in the camera's own space.
 
-Character sheets bundled in assets/characters, ZipZipPipe and lmy414, CC BY-NC-SA 4.0.
+Character sprites live under per-character subdirectories in `assets/characters/`
+(see `assets/characters/README.md` for CC BY-NC-SA 4.0 attribution).
 A profile shot leads into a matching frontal shot, with a moving foreground wipe.
 """
 
@@ -23,19 +24,19 @@ GOLD = hx("#ffda8b")
 
 # Subject, profile, frontal pose, look direction, ink, light, closing annotation.
 SCENES = {
-    "chatgpt_awaken": ("ChatGPT", "chatgpt_vortex", "chatgpt_awaken", 1,
+    "chatgpt_awaken": ("ChatGPT", "chatgpt/vortex", "chatgpt/awaken", 1,
                        "#102d38", "#97e9d2", "对话示例  ·  根据提示生成文字"),
-    "deepseek_r1": ("DeepSeek-R1", "deepseek_dive", "deepseek_strike", 1,
+    "deepseek_r1": ("DeepSeek-R1", "deepseek/dive", "deepseek/strike", 1,
                     "#102646", "#74cdff", "24点示例  ·  先凑出三分之一"),
-    "gemini_imo": ("Gemini Deep Think", "gemini_think", "gemini_star", -1,
+    "gemini_imo": ("Gemini Deep Think", "gemini/think", "gemini/star", -1,
                    "#231f48", "#c6b2ff", "IMO 2025  ·  解出五题，35分达到金牌线"),
-    "gemini_genome": ("AlphaGenome", "gemini_think", "gemini_star", -1,
+    "gemini_genome": ("AlphaGenome", "gemini/think", "gemini/star", -1,
                       "#092d36", "#68e4cf", "Google DeepMind  ·  调控信号预测示意"),
-    "chatgpt_ns": ("Navier-Stokes 方程", "chatgpt_vortex", "chatgpt_awaken", 1,
+    "chatgpt_ns": ("Navier-Stokes 方程", "chatgpt/vortex", "chatgpt/awaken", 1,
                    "#102535", "#8bd8ff", "OpenAI  ·  带光滑外力的反例仍待评估"),
-    "claude_riemann": ("Claude  ·  黎曼猜想", "claude_open", "claude_riemann", -1,
+    "claude_riemann": ("Claude  ·  黎曼猜想", "claude/open", "claude/riemann", -1,
                        "#402021", "#ffad83", "Lean核验通过  ·  学术评议仍在继续"),
-    "chatgpt_bsd": ("BSD秩猜想", "chatgpt_vortex", "chatgpt_awaken", 1,
+    "chatgpt_bsd": ("BSD秩猜想", "chatgpt/vortex", "chatgpt/awaken", 1,
                     "#28223e", "#f3cd8e", "OpenAI  ·  有理数域上的秩猜想预印本"),
 }
 
@@ -306,7 +307,7 @@ def draw_cutscene(ctx: cairo.Context, t: float, cs: dict, spec: RenderSpec) -> N
         ctx.rectangle(0, 0, 1080, 906)
         ctx.clip()
         ctx.translate(170, 0)
-    if spec.show_claude:
+    if spec.show_characters:
         actor(ctx, u, spec, scene, accent)
     else:
         cx, cy = spec.logical_w / 2, spec.logical_h / 2
@@ -321,7 +322,7 @@ def draw_cutscene(ctx: cairo.Context, t: float, cs: dict, spec: RenderSpec) -> N
     # The main diagram and its labels occupy the same unwarped coordinate space.
     ctx.save()
     ctx.translate(cx, cy)
-    if not spec.show_claude and not vertical:
+    if not spec.show_characters and not vertical:
         ctx.scale(1.07, 1.07)
     a = ramp(u, .03, .19)
     tag = date_label(cs["date"]).strftime("%Y  ·  %m  ·  %d")

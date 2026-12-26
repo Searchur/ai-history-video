@@ -9,7 +9,7 @@
 - **全量视觉与字体资产本地预置，构建零下载**
   - `assets/fonts/` 内置全部 **4 个** SIL OFL 1.1 开源字体（`NotoSerifSC-VF.ttf` 思源宋体可变字重、`STIXTwoText-Regular.ttf` / `Bold.ttf`、`STIXTwoMath-Regular.ttf`），由 `fonts.py` 在进程内直接加载到 Cairo（Windows DirectWrite / macOS CoreText / Linux Fontconfig），无需系统安装也无需联网下载，并自带跨字体缺字自动回退（如 `Erdős`、`≠`）。详见 [`assets/fonts/LICENSES.md`](assets/fonts/LICENSES.md)。
   - `assets/images/` 与 `assets/images/press/` 内置全部 **43 张** 精选视觉素材（5 张分时代硬件底板 + 25 张经典论文首页与实验图表 + 13 张历史档案与专题配图），详见 [`assets/images/LICENSES.md`](assets/images/LICENSES.md)。
-  - `assets/characters/`内置8张透明立绘。使用`--no-claude`可隐藏全部角色并保留居中演示。
+  - `assets/characters/` 按角色分目录内置 8 张透明立绘（`chatgpt/`、`claude/`、`deepseek/`、`gemini/`），详见 [`assets/characters/README.md`](assets/characters/README.md)。使用 `--no-characters` 可隐藏全部角色并保留居中演示。
   - 内置 `imageio-ffmpeg` 自动回退：即使系统 PATH 未配置 `ffmpeg`，也可开箱即跑。
 - **双档输出预设：B 站正式版（4K 60fps HDR10） & 快速测试版（720p 30fps SDR）**
   - **正式版（`--profile release`，默认）**：原生 4K `3840×2160`、`60 fps` 恒定帧率（CFR）、**HEVC (H.265) Main 10 (`hvc1`)**、`yuv420p10le` 10-bit、**Rec.2100 PQ (`bt2020` / `smpte2084` / `bt2020nc`)**，通过 `zscale` 做色彩管理转换并写入标准 Mastering Display 与 MaxCLL/MaxFALL SEI 元数据，VBV 峰值限幅 45 Mbps（低于 B 站 60 Mbps 上限），GOP 固定 2 秒（120 帧）。
@@ -23,7 +23,7 @@
   - 正片约5分40秒，覆盖1943年至2026年12月19日。271条里程碑用于绘制曲线，66个主场景和130条快讯由时间表编排。曲线高度取决于叙事权重，仅示意发展节奏。年月精度的事件按月中定位，只知年份时按年中定位。
   - 日期、图注和出处见[早期主线及配图](docs/history-early.md)、[早期快讯与前驱关系](docs/audit-through-2022.md)、[2023-2025年核查](docs/audit-2023-2025.md)和[2026年校勘](docs/audit-2026.md)。
   - 中上区随事件播放原理图、对照图或档案。七段过场分别示范对话写作、24点、几何作图、调控信号、流体涡旋、临界线和椭圆曲线。演示由程序绘制，角色为同人形象。10月手稿墙按10月7日修订目录展示372组标题。
-  - `assets/characters/` 已内置 8 张高分辨率透明通道动漫立绘，提取自开源项目 [`lmy414/ai-chan-sheets`](https://github.com/lmy414/ai-chan-sheets) 的 **CC BY-NC-SA 4.0** 设定图，角色原设署名 **ZipZipPipe（胖次狐）**，详见 [`assets/characters/README.md`](assets/characters/README.md)。
+  - 角色立绘分目录存放于 `assets/characters/`（CC BY-NC-SA 4.0，同人非商用），原设与设定图署名详见 [`assets/characters/README.md`](assets/characters/README.md)。
 - **自由搭配任意背景音乐**
   - `music/`和`assets/music/`均留在本机，Git忽略任意层级的同名音乐目录。
   - 默认输出纯净无声 MP4，方便直接导入剪映、Premiere、DaVinci Resolve 自由配乐。
@@ -66,8 +66,8 @@ ai-history-video/
 ├── assets/
 │   ├── fonts/                      # 本地预置 4 个开源字体（Noto Serif SC + STIX Two Text/Math）
 │   │   └── LICENSES.md             # 字体来源与 SIL OFL 1.1 授权说明
-│   ├── claude_chan/                # 三套角色立绘（ponder / breakthrough / riemann）
-│   ├── cover/                      # 原生 4K 封面
+│   ├── characters/                 # 按角色分目录存放的 8 张透明立绘（chatgpt / claude / deepseek / gemini）
+│   │   └── README.md               # 角色立绘目录映射与 CC BY-NC-SA 4.0 署名说明
 │   └── images/                     # 全部 43 张本地预置历史照片、论文首页、实验图表与 press/ 配图
 │       └── LICENSES.md             # 完整视觉素材来源、许可与署名清单
 └── src/ai_history/
@@ -123,7 +123,7 @@ uv run ai-history --profile test snap 1.8 119 164.7 211.8 231.4 250.9 290.1 312.
 | `--fps <INT>` | 覆盖预设帧率（如 `60`、`30`） |
 | `--hdr` / `--sdr` | 强制启用 HDR10（10-bit PQ）或 SDR（8-bit Rec.709） |
 | `--orient landscape \| portrait` | 横屏 16:9 或竖屏 9:16（默认 `landscape`） |
-| `--no-claude` | 隐藏过场角色，居中显示动态图解 |
+| `--no-characters` | 隐藏过场角色，居中显示动态图解 |
 | `--name <STEM>` | 自定义输出文件名前缀（自动追加 `_YYYYMMDD`） |
 | `--date YYYYMMDD` / `--no-date` | 自定义日期后缀或关闭自动日期后缀 |
 | `--audio <PATH>` | 为 `render` / `assemble` 混入任意本地音乐文件 |
@@ -143,9 +143,9 @@ uv run python -m unittest discover -s tests` 验证即可。
 
 ---
 
-## 许可与致谢
+## 许可说明
 
 - **代码许可**：MIT License，详见 [`LICENSE`](LICENSE)。
 - **字体授权**：全部 4 个内置开源字体遵循 SIL OFL 1.1，详见 [`assets/fonts/LICENSES.md`](assets/fonts/LICENSES.md)。
+- **角色立绘授权**：`assets/characters/` 内 8 张同人立绘遵循 CC BY-NC-SA 4.0（非商业性使用），详见 [`assets/characters/README.md`](assets/characters/README.md)。
 - **视觉素材授权**：历史档案、论文首页与新闻专题图各自受原始版权约束，详见 [`assets/images/LICENSES.md`](assets/images/LICENSES.md)。
-- **致谢**：本项目灵感与早期原型参考自 [Nyarlathoteppppp/video-claude](https://github.com/Nyarlathoteppppp/video-claude)（MIT）及 [Re-Summer75/ai-history-film](https://github.com/Re-Summer75/ai-history-film)（MIT）。
