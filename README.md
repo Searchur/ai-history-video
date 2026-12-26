@@ -1,15 +1,15 @@
 # ai-history-video
 
-用 Python + Cairo 程序化渲染 AI 发展史（1943–2026）演进曲线视频。视觉素材与开源字体均已本地内置，支持 4K 60fps HDR10 正式版与 720p 30fps 测试版一键输出。
+用 Python + Cairo 程序化渲染 AI 发展史（1943 至今）演进曲线视频。视觉素材与开源字体均已本地内置，支持 4K 60fps HDR10 正式版与 720p 30fps 测试版一键输出。
 
 ## 主要特性
 
-- **离线开箱即用**：内置 4 个开源字体（`assets/fonts/`）、43 张历史档案与论文图表（`assets/images/`）及 4 组角色立绘（`assets/characters/`），自带 `imageio-ffmpeg` 回退，无需额外下载。
+- **离线开箱即用**：开源字体（`assets/fonts/`）、历史档案与论文图表（`assets/images/`）及角色立绘（`assets/characters/`）均已本地内置，自带 `imageio-ffmpeg` 回退，无需额外下载。
 - **双档输出预设**：
   - `release`（默认）：4K `3840×2160`、60fps CFR、10-bit HEVC HDR10（适配 B 站 4K 60 帧 HDR 真彩）。
   - `test`：`1280×720`、30fps SDR H.264，用于快速预览审片。
   - 所有视频与封面统一输出到 `output/`，自动追加时间戳防覆盖，不随 Git 同步。
-- **时间轴与程序化演示**：正片约 5 分 40 秒，涵盖 271 条里程碑、66 个主场景、130 条快讯及 7 段过场动画；使用 `--no-characters` 可隐藏角色、仅保留居中动态图解。
+- **时间轴与程序化演示**：基于里程碑数据动态生成演进曲线、主场景卡片、侧边快讯与过场动画；使用 `--no-characters` 可隐藏角色、仅保留居中动态图解。
 - **自由配乐**：默认输出纯净无声 MP4，也可通过 `--audio` 一键混入本机音乐（自动循环/裁切、结尾淡出与响度标准化）。`music/` 目录已由 `.gitignore` 忽略。
 
 ## 快速开始
@@ -35,7 +35,7 @@ uv run ai-history --profile release assemble --audio music/bgm.mp3
 
 # 6. 单独生成封面或抽帧预览
 uv run ai-history cover
-uv run ai-history --profile test snap 1.8 164.7 312.9 337
+uv run ai-history --profile test snap 10 120 240
 ```
 
 ### 常用参数
@@ -58,9 +58,9 @@ uv run ai-history --profile test snap 1.8 164.7 312.9 337
 ai-history-video/
 ├── data/               # 里程碑、依赖关系、原话与手稿目录数据
 ├── assets/
-│   ├── fonts/          # 4 个内置开源字体（SIL OFL 1.1）
-│   ├── characters/     # 按角色分目录的 8 张透明立绘（chatgpt / claude / deepseek / gemini）
-│   └── images/         # 43 张历史档案、论文图表与专题配图
+│   ├── fonts/          # 内置开源字体（SIL OFL 1.1）
+│   ├── characters/     # 按角色分目录存放的透明立绘
+│   └── images/         # 历史档案、论文图表与专题配图
 ├── docs/               # 史料校勘记录与发布文案参考
 ├── src/ai_history/     # 渲染器、时间轴、过场动画、编码与 CLI 源码
 └── tests/              # 单元测试
