@@ -51,64 +51,87 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         text(ctx, s, x, y, size, color, a, align="center")
 
     if kind in ("neuron", "perceptron"):
-        ins = [(S * 0.16, S * (0.22 + 0.19 * i)) for i in range(4)]
-        n = (S * 0.58, S * 0.5)
-        ws = [0.9, 0.35, 0.7, 0.5] if kind == "perceptron" else [0.6] * 4
+        ins = [(S * 0.16, S * (0.20 + 0.18 * i)) for i in range(4)]
+        n = (S * 0.57, S * 0.47)
+        ws = [0.92, 0.32, 0.78, 0.46] if kind == "perceptron" else [0.62] * 4
         if kind == "perceptron":
-            k = smooth((tt - 1.0) / 3.5)
-            ws = [mix(0.4, w, k) for w in ws]
+            k = smooth((tt - 0.8) / 2.6)
+            ws = [mix(0.42, w, k) for w in ws]
+        caption("权重自适应调整" if kind == "perceptron" else "阈值触发模型", S * 0.5, S * 0.08, 25, blue, 0.85)
         for (x, y), w in zip(ins, ws):
-            line(x, y, *n, 1.2 + 5 * w, 0.35)
+            edge_c = gold if (kind == "perceptron" and w > 0.65) else blue
+            line(x, y, *n, 1.4 + 4.8 * w, 0.30 + 0.35 * w, edge_c)
             for j in range(2):
-                f = (tt * 0.8 + j * 0.5 + y / S) % 1.0
-                dot(mix(x, n[0], f), mix(y, n[1], f), 3.5, 0.9 * w + 0.1)
-            dot(x, y, 9, 0.9)
+                f = (tt * 0.85 + j * 0.5 + y / S) % 1.0
+                dot(mix(x, n[0], f), mix(y, n[1], f), 4.0, 0.9 * w + 0.1, gold)
+            dot(x, y, 9, 0.92, blue)
         fire = 0.5 + 0.5 * math.sin(tt * 3.2)
-        dot(*n, 26, 0.25 + 0.5 * fire)
-        dot(*n, 14, 1.0)
-        line(n[0] + 26, n[1], S * 0.9, n[1], 2.5, 0.5 + 0.4 * fire)
-        ctx.set_source_rgba(r, g, b, 0.6); ctx.set_line_width(2)
-        bx, by = S * 0.72, S * 0.78
-        ctx.move_to(bx, by); ctx.line_to(bx + 40, by); ctx.line_to(bx + 40, by - 40); ctx.line_to(bx + 80, by - 40); ctx.stroke()
+        dot(*n, 30, 0.22 + 0.45 * fire, gold)
+        dot(*n, 15, 1.0, gold if fire > 0.45 else col)
+        line(n[0] + 28, n[1], S * 0.90, n[1], 3.0, 0.55 + 0.45 * fire, gold)
+        dot(S * 0.90, n[1], 6, 0.6 + 0.4 * fire, gold)
+        # Step activation curve
+        ctx.set_source_rgba(*blue, 0.72); ctx.set_line_width(2.2)
+        bx, by = S * 0.66, S * 0.79
+        ctx.move_to(bx, by); ctx.line_to(bx + 42, by); ctx.line_to(bx + 42, by - 42); ctx.line_to(bx + 84, by - 42); ctx.stroke()
+        caption("输入", S * 0.16, S * 0.89, 23, blue, 0.82)
+        caption("求和/阈值", n[0], S * 0.70, 23, gold, 0.88)
+        caption("输出", S * 0.88, n[1] - 20, 23, gold, 0.85)
 
     elif kind == "turing":
-        line(S * 0.5, S * 0.12, S * 0.5, S * 0.88, 2.0, 0.6)
-        dot(S * 0.25, S * 0.32, 22, 0.85)
-        ctx.set_source_rgba(r, g, b, 0.85); ctx.set_line_width(3)
-        ctx.arc(S * 0.25, S * 0.62, 42, math.pi * 1.05, math.pi * 1.95); ctx.stroke()
-        ctx.rectangle(S * 0.66, S * 0.26, 70, 70); ctx.stroke()
-        ctx.rectangle(S * 0.69, S * 0.29, 52, 34); ctx.stroke()
+        # Partition wall between interrogator and hidden respondents
+        ctx.set_dash([8, 6])
+        line(S * 0.5, S * 0.14, S * 0.5, S * 0.86, 2.2, 0.65, gold)
+        ctx.set_dash([])
+        # Human silhouette on left
+        dot(S * 0.23, S * 0.34, 21, 0.92, blue)
+        ctx.set_source_rgba(*blue, 0.88); ctx.set_line_width(3.2)
+        ctx.arc(S * 0.23, S * 0.62, 40, math.pi * 1.08, math.pi * 1.92); ctx.stroke()
+        caption("评审 / 人类", S * 0.23, S * 0.75, 24, blue, 0.9)
+        # Terminal / machine on right
+        ctx.set_source_rgba(*gold, 0.88); ctx.set_line_width(2.8)
+        ctx.rectangle(S * 0.65, S * 0.28, 86, 68); ctx.stroke()
+        ctx.set_source_rgba(*gold, 0.20)
+        ctx.rectangle(S * 0.68, S * 0.32, 60, 36); ctx.fill()
+        line(S * 0.69, S * 0.52, S * 0.82, S * 0.52, 2.4, 0.8, gold)
+        caption("机器？人？", S * 0.76, S * 0.75, 24, gold, 0.9)
+        caption("纯文字问答隔离", S * 0.5, S * 0.09, 24, col, 0.82)
         for j in range(3):
             f = (tt * 0.45 + j / 3) % 1.0
-            x = mix(S * 0.3, S * 0.72, f if j % 2 == 0 else 1 - f)
-            dot(x, S * (0.46 + 0.06 * j), 5, 0.9)
-        dot(S * 0.5, S * 0.18 + 6 * math.sin(tt * 2), 7, 1.0)
+            going_r = (j % 2 == 0)
+            x = mix(S * 0.31, S * 0.66, f if going_r else 1 - f)
+            y = S * (0.44 + 0.065 * j)
+            dot(x, y, 5.5, 0.95, blue if going_r else gold)
+        dot(S * 0.5, S * 0.21 + 5 * math.sin(tt * 2), 6.5, 0.95, gold)
 
     elif kind == "tree":
-        root = (S * 0.5, S * 0.14)
-        k = smooth(tt / 4.0)
+        root = (S * 0.5, S * 0.16)
+        k = smooth(tt / 3.4)
         lev = [[root]]
         for d in range(1, 4):
             cur = []
             for x, y in lev[-1]:
                 for j in (-1, 1):
-                    cur.append((x + j * S * 0.42 / (2**d), y + S * 0.24))
+                    cur.append((x + j * S * 0.42 / (2**d), y + S * 0.21))
             lev.append(cur)
+        caption("博弈搜索树 · 剪枝评估", S * 0.5, S * 0.08, 24, blue, 0.85)
         for d in range(1, 4):
             vis = smooth(k * 3 - (d - 1))
             for i, (x, y) in enumerate(lev[d]):
                 px, py = lev[d - 1][i // 2]
-                line(px, py, mix(px, x, vis), mix(py, y, vis), 2, 0.55)
+                line(px, py, mix(px, x, vis), mix(py, y, vis), 1.8, 0.45, blue)
                 if vis > 0.95:
-                    dot(x, y, 7 if d < 3 else 5, 0.9)
-        dot(*root, 10, 1.0)
-        best = int(tt * 1.5) % 8
+                    dot(x, y, 6.5 if d < 3 else 5, 0.82, blue)
+        dot(*root, 10, 1.0, gold)
+        best = int(tt * 1.4) % 8
         x, y, idx = root[0], root[1], 0
         for d in range(1, 4):
             idx = idx * 2 + ((best >> (3 - d)) & 1)
             nx, ny = lev[d][idx]
-            line(x, y, nx, ny, 4, 0.9 * k)
+            line(x, y, nx, ny, 4.2, 0.95 * k, gold)
+            dot(nx, ny, 7.5, 0.95 * k, gold)
             x, y = nx, ny
+        caption("每秒评估约两亿步局面", S * 0.5, S * 0.92, 23, gold, 0.85 * k)
 
     elif kind == "workshop":
         # Themes in the proposal, connected as they enter the discussion.
@@ -174,70 +197,100 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
 
     elif kind == "rules":
         cols = [S * 0.18, S * 0.5, S * 0.82]
-        boxes = [[(cols[0], S * (0.2 + 0.2 * i)) for i in range(4)],
-                 [(cols[1], S * (0.3 + 0.2 * i)) for i in range(3)],
-                 [(cols[2], S * 0.5)]]
-        fire = int(tt * 2) % 4
+        boxes = [[(cols[0], S * (0.20 + 0.18 * i)) for i in range(4)],
+                 [(cols[1], S * (0.29 + 0.18 * i)) for i in range(3)],
+                 [(cols[2], S * 0.47)]]
+        fire = int(tt * 1.8) % 4
+        caption("规则推理引擎 · IF → THEN", S * 0.5, S * 0.08, 24, gold, 0.88)
         for a_, b_ in ((0, 1), (1, 2)):
             for i, (x0, y0) in enumerate(boxes[a_]):
                 for j, (x1, y1) in enumerate(boxes[b_]):
                     if (i + j) % 2 == 0 or b_ == 2:
-                        line(x0 + 28, y0, x1 - 28, y1, 1.5, 0.35 if i != fire else 0.95)
+                        active = (a_ == 0 and i == fire) or (a_ == 1 and (fire + i) % 2 == 0)
+                        line(x0 + 30, y0, x1 - 30, y1, 2.4 if active else 1.4, 0.92 if active else 0.25, gold if active else blue)
         for c_, bs in enumerate(boxes):
             for i, (x, y) in enumerate(bs):
-                ctx.set_source_rgba(r, g, b, 0.95 if (c_ == 0 and i == fire) or c_ == 2 else 0.5)
-                ctx.set_line_width(2); ctx.rectangle(x - 28, y - 18, 56, 36); ctx.stroke()
+                hi = (c_ == 0 and i == fire) or c_ == 2
+                tone = gold if hi else blue
+                ctx.set_source_rgba(*tone, 0.16 if hi else 0.06); ctx.rectangle(x - 30, y - 18, 60, 36); ctx.fill()
+                ctx.set_source_rgba(*tone, 0.95 if hi else 0.55)
+                ctx.set_line_width(2.4 if hi else 1.6); ctx.rectangle(x - 30, y - 18, 60, 36); ctx.stroke()
+        for cx_, lab in ((cols[0], "条件"), (cols[1], "规则库"), (cols[2], "配置")):
+            caption(lab, cx_, S * 0.90, 24, col, 0.82)
 
     elif kind == "selfplay":
-        for i, (x, y) in enumerate([(S * 0.25, S * 0.4), (S * 0.75, S * 0.4)]):
-            dot(x, y, 24, 0.85 if (int(tt * 2) % 2) == i else 0.35)
+        caption("左右互搏 · 时序差分学习", S * 0.5, S * 0.10, 25, blue, 0.88)
+        turn = int(tt * 2) % 2
+        for i, (x, y, lab) in enumerate(((S * 0.23, S * 0.42, "策略 A"), (S * 0.77, S * 0.42, "策略 B"))):
+            hi = (turn == i)
+            dot(x, y, 28, 0.22 if hi else 0.08, gold if hi else blue)
+            dot(x, y, 20, 0.95 if hi else 0.45, gold if hi else blue)
+            caption(lab, x, y + 48, 24, gold if hi else col, 0.9 if hi else 0.6)
         for j in range(4):
             f = (tt * 0.9 + j / 4) % 1.0
-            dot(mix(S * 0.3, S * 0.7, f if j % 2 == 0 else 1 - f), S * 0.4 + 20 * math.sin(f * math.pi), 4, 0.9)
-        v = 0.5 + 0.35 * (1 - math.exp(-tt / 1.8)) * math.sin(tt * 1.3) ** 2
-        ctx.set_source_rgba(r, g, b, 0.3); ctx.rectangle(S * 0.15, S * 0.72, S * 0.7, 14); ctx.fill()
-        ctx.set_source_rgba(r, g, b, 0.95); ctx.rectangle(S * 0.15, S * 0.72, S * 0.7 * v, 14); ctx.fill()
+            dot(mix(S * 0.29, S * 0.71, f if j % 2 == 0 else 1 - f), S * 0.42 + 24 * math.sin(f * math.pi), 5, 0.95, gold)
+        v = 0.5 + 0.36 * (1 - math.exp(-tt / 1.8)) * (0.6 + 0.4 * math.sin(tt * 1.3) ** 2)
+        ctx.set_source_rgba(*blue, 0.22); ctx.rectangle(S * 0.14, S * 0.74, S * 0.72, 16); ctx.fill()
+        ctx.set_source_rgba(*gold, 0.95); ctx.rectangle(S * 0.14, S * 0.74, S * 0.72 * v, 16); ctx.fill()
+        caption("胜率估计随对局逐步校准", S * 0.5, S * 0.89, 23, col, 0.82)
 
     elif kind == "lstm":
         cx_, cy_ = S * 0.5, S * 0.48
-        ctx.set_source_rgba(r, g, b, 0.5); ctx.set_line_width(3); ctx.arc(cx_, cy_, S * 0.22, 0, 6.283); ctx.stroke()
+        caption("门控记忆单元", S * 0.5, S * 0.09, 25, gold, 0.88)
+        ctx.set_source_rgba(*blue, 0.58); ctx.set_line_width(3.2); ctx.arc(cx_, cy_, S * 0.21, 0, 6.283); ctx.stroke()
         for j in range(5):
             a_ = tt * 1.6 + j * 1.2566
-            dot(cx_ + S * 0.22 * math.cos(a_), cy_ + S * 0.22 * math.sin(a_), 5 if j else 9, 0.9)
-        for k_, x in enumerate((S * 0.12, S * 0.88)):
+            dot(cx_ + S * 0.21 * math.cos(a_), cy_ + S * 0.21 * math.sin(a_), 5.5 if j else 9.5, 0.95, gold if j == 0 else blue)
+        for k_, (x, lab) in enumerate(((S * 0.10, "输入门"), (S * 0.90, "输出门"))):
             gate = 0.5 + 0.5 * math.sin(tt * 2.2 + k_ * 2)
-            line(x, cy_, cx_ + (-1 if k_ == 0 else 1) * S * 0.22, cy_, 2 + 4 * gate, 0.3 + 0.6 * gate)
-        dot(cx_, cy_, 16, 0.9)
+            line(x, cy_, cx_ + (-1 if k_ == 0 else 1) * S * 0.21, cy_, 2 + 4.5 * gate, 0.35 + 0.6 * gate, gold if gate > 0.5 else blue)
+            caption(lab, x, cy_ + 36, 22, gold if gate > 0.5 else col, 0.85)
+        dot(cx_, cy_, 18, 0.95, gold)
+        caption("长期状态", cx_, cy_ + S * 0.30, 23, blue, 0.88)
 
     elif kind == "conv":
         n = 8
-        cell = S * 0.06
-        ox, oy = S * 0.08, S * 0.22
-        pos = int(tt * 4) % ((n - 2) * (n - 2))
+        cell = S * 0.056
+        ox, oy = S * 0.06, S * 0.22
+        pos = int(tt * 4.5) % ((n - 2) * (n - 2))
         kx, ky = pos % (n - 2), pos // (n - 2)
+        caption("滑动卷积核提取局部特征", S * 0.5, S * 0.10, 24, blue, 0.86)
         for i in range(n):
             for j in range(n):
-                v = 0.25 + 0.6 * ((i * 3 + j * 5) % 7 == 0 or (i - 4) ** 2 + (j - 3) ** 2 < 5)
-                ctx.set_source_rgba(r, g, b, 0.15 + 0.55 * v)
+                v = 0.25 + 0.65 * ((i * 3 + j * 5) % 7 == 0 or (i - 4) ** 2 + (j - 3) ** 2 < 5)
+                ctx.set_source_rgba(*col, 0.14 + 0.55 * v)
                 ctx.rectangle(ox + i * cell, oy + j * cell, cell - 3, cell - 3); ctx.fill()
-        ctx.set_source_rgba(r, g, b, 1.0); ctx.set_line_width(3)
+        ctx.set_source_rgba(*gold, 1.0); ctx.set_line_width(3)
         ctx.rectangle(ox + kx * cell - 2, oy + ky * cell - 2, 3 * cell + 1, 3 * cell + 1); ctx.stroke()
-        fx, fy, fc = S * 0.62, S * 0.3, S * 0.05
+        fx, fy, fc = S * 0.62, S * 0.29, S * 0.052
         for q_ in range(pos + 1):
             i, j = q_ % (n - 2), q_ // (n - 2)
-            ctx.set_source_rgba(r, g, b, 0.85); ctx.rectangle(fx + i * fc, fy + j * fc, fc - 3, fc - 3); ctx.fill()
-        line(ox + (kx + 3) * cell, oy + (ky + 1.5) * cell, fx + kx * fc, fy + ky * fc, 1.5, 0.6)
+            ctx.set_source_rgba(*blue, 0.85 if q_ < pos else 1.0); ctx.rectangle(fx + i * fc, fy + j * fc, fc - 3, fc - 3); ctx.fill()
+        line(ox + (kx + 3) * cell, oy + (ky + 1.5) * cell, fx + kx * fc, fy + ky * fc, 2.0, 0.78, gold)
+        caption("输入图像", ox + n * cell / 2, S * 0.82, 23, col, 0.82)
+        caption("特征图", fx + (n - 2) * fc / 2, S * 0.82, 23, blue, 0.88)
 
     elif kind == "layers":
-        nl = 1 + min(5, int(tt * 1.2))
+        nl = 1 + min(5, int(tt * 1.4))
+        widths_l = (5, 4, 3, 2, 3, 4)
+        caption("逐层预训练 · 压缩与重建", S * 0.5, S * 0.09, 24, gold, 0.88)
         for l in range(nl):
-            x = S * (0.14 + 0.15 * l)
-            for i in range(5 - (l % 2)):
-                y = S * (0.24 + 0.13 * i + 0.065 * (l % 2))
-                dot(x, y, 8, 0.9)
+            x = S * (0.12 + 0.152 * l)
+            cnt = widths_l[l]
+            tone = gold if l == 3 else blue
+            for i in range(cnt):
+                y = S * (0.50 + (i - (cnt - 1) / 2) * 0.13)
                 if l < nl - 1:
-                    for j in range(5 - ((l + 1) % 2)):
-                        line(x, y, x + S * 0.15, S * (0.24 + 0.13 * j + 0.065 * ((l + 1) % 2)), 1, 0.2)
+                    ncnt = widths_l[l + 1]
+                    for j in range(ncnt):
+                        ny = S * (0.50 + (j - (ncnt - 1) / 2) * 0.13)
+                        line(x, y, x + S * 0.152, ny, 1.2, 0.28, blue)
+                dot(x, y, 9 if l == 3 else 7.5, 0.95, tone)
+        caption("输入", S * 0.12, S * 0.88, 22, col, 0.8)
+        if nl >= 4:
+            caption("低维编码", S * (0.12 + 0.152 * 3), S * 0.88, 23, gold, 0.92)
+        if nl >= 6:
+            caption("还原", S * (0.12 + 0.152 * 5), S * 0.88, 22, blue, 0.88)
 
     elif kind == "mosaic":
         # Small class pictograms make the selection legible at preview size.
@@ -287,33 +340,43 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         caption("测试通过" if fixed else "测试失败",235,422,38,tone,a)
 
     elif kind == "cnn":
+        caption("深层卷积特征逐级抽象", S * 0.5, S * 0.10, 24, gold, 0.88)
         for l in range(5):
-            sz = S * (0.42 - 0.07 * l)
-            x, y = S * (0.08 + 0.17 * l), S * 0.5 - sz / 2
+            sz = S * (0.40 - 0.065 * l)
+            x, y = S * (0.06 + 0.168 * l), S * 0.49 - sz / 2
+            tone = mix(blue, gold, l / 4.0)
             for d in range(3):
-                ctx.set_source_rgba(r, g, b, 0.18 + 0.12 * d); ctx.rectangle(x + d * 8, y + d * 8, sz * 0.5, sz); ctx.fill()
+                ctx.set_source_rgba(*tone, 0.18 + 0.13 * d); ctx.rectangle(x + d * 7, y + d * 7, sz * 0.5, sz); ctx.fill()
+            ctx.set_source_rgba(*tone, 0.72); ctx.set_line_width(1.6)
+            ctx.rectangle(x + 14, y + 14, sz * 0.5, sz); ctx.stroke()
             f = (tt * 1.2 - l * 0.35) % 2.0
             if f < 1:
-                dot(x + sz * 0.25 + 8, y + sz * f, 5, 0.95)
-        dot(S * 0.92, S * 0.5, 14, 0.5 + 0.5 * math.sin(tt * 3))
+                dot(x + sz * 0.25 + 14, y + 14 + sz * f, 5.5, 0.95, gold)
+        dot(S * 0.91, S * 0.49, 15, 0.55 + 0.45 * math.sin(tt * 3), gold)
+        caption("图像输入", S * 0.14, S * 0.85, 22, blue, 0.85)
+        caption("卷积层栈", S * 0.52, S * 0.85, 22, col, 0.82)
+        caption("分类", S * 0.90, S * 0.85, 22, gold, 0.92)
 
     elif kind == "mcts":
-        root = (S * 0.5, S * 0.12)
-        kids = [(S * (0.14 + 0.144 * i), S * 0.42) for i in range(6)]
+        root = (S * 0.5, S * 0.16)
+        kids = [(S * (0.14 + 0.144 * i), S * 0.44) for i in range(6)]
         visits = [3, 2, 4, 9, 3, 2]
         grow = 1 + tt * 2.2
+        caption("蒙特卡洛树搜索 · 聚焦高胜率分支", S * 0.5, S * 0.08, 23, blue, 0.86)
         for i, (x, y) in enumerate(kids):
             v = visits[i] * (1 + (grow if i == 3 else grow * 0.15))
-            line(*root, x, y, 1 + min(9, v * 0.25), 0.35 + (0.55 if i == 3 else 0))
-            dot(x, y, 7, 0.9)
+            hi = (i == 3)
+            line(*root, x, y, 1.4 + min(8.5, v * 0.24), 0.92 if hi else 0.32, gold if hi else blue)
+            dot(x, y, 8 if hi else 6.5, 0.95 if hi else 0.75, gold if hi else blue)
         best = kids[3]
         for j in range(4):
-            gx, gy = best[0] + (j - 1.5) * S * 0.09, S * 0.7
-            line(*best, gx, gy, 2 + (3 if j == 1 else 0), 0.5)
-            dot(gx, gy, 5, 0.85)
-        dot(*root, 11, 1.0)
+            gx, gy = best[0] + (j - 1.5) * S * 0.09, S * 0.72
+            line(*best, gx, gy, 3.8 if j == 1 else 1.8, 0.9 if j == 1 else 0.45, gold if j == 1 else blue)
+            dot(gx, gy, 6.5 if j == 1 else 4.8, 0.95 if j == 1 else 0.75, gold if j == 1 else blue)
+        dot(*root, 11, 1.0, gold)
         f = (tt * 0.9) % 1.0
-        dot(mix(root[0], best[0], f), mix(root[1], best[1], f), 5, 1.0)
+        dot(mix(root[0], best[0], f), mix(root[1], best[1], f), 5.5, 1.0, (1.0, 0.97, 0.85))
+        caption("高访问次最优落子", best[0], S * 0.87, 23, gold, 0.9)
 
     elif kind == "attention":
         words = ["小猫", "困了", "它", "睡着", "了"]
@@ -340,20 +403,22 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
             ctx.fill()
 
     elif kind == "protein":
-        n, k = 26, smooth(tt / 4.0)
+        n, k = 26, smooth(tt / 3.4)
+        caption("氨基酸链 → 三维结构折叠", S * 0.5, S * 0.10, 24, blue, 0.88)
         pts = []
         for i in range(n):
-            a0 = (S * (0.08 + 0.84 * i / (n - 1)), S * 0.5 + 18 * math.sin(i * 1.3))
-            ang, rad = i * 0.55, S * (0.08 + 0.25 * (i / n))
-            a1 = (S * 0.5 + rad * math.cos(ang), S * 0.5 + rad * math.sin(ang) * 0.8)
+            a0 = (S * (0.08 + 0.84 * i / (n - 1)), S * 0.50 + 18 * math.sin(i * 1.3))
+            ang, rad = i * 0.55, S * (0.08 + 0.24 * (i / n))
+            a1 = (S * 0.50 + rad * math.cos(ang), S * 0.50 + rad * math.sin(ang) * 0.78)
             pts.append((mix(a0[0], a1[0], k), mix(a0[1], a1[1], k)))
-        ctx.set_source_rgba(r, g, b, 0.6); ctx.set_line_width(3)
+        ctx.set_source_rgba(*mix(blue, gold, k), 0.72); ctx.set_line_width(3.2)
         ctx.move_to(*pts[0])
         for pt in pts[1:]:
             ctx.line_to(*pt)
         ctx.stroke()
         for i, pt in enumerate(pts):
-            dot(*pt, 6 if i % 3 else 9, 0.9)
+            dot(*pt, 6 if i % 3 else 9, 0.95, gold if i % 3 == 0 else blue)
+        caption("CASP14 中位 GDT 92.4", S * 0.5, S * 0.89, 23, gold, 0.55 + 0.45 * k)
 
     elif kind == "diffusion":
         img, noise = diffusion_arrays()
@@ -532,26 +597,30 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         line(S * 0.68, S * 0.76, S * 0.84, S * 0.84, 1.4, 0.45)
 
     elif kind == "backprop":
-        layers = [[(S * 0.15, S * (0.25 + 0.25 * i)) for i in range(3)],
-                  [(S * 0.5, S * (0.18 + 0.21 * i)) for i in range(4)],
-                  [(S * 0.85, S * (0.38 + 0.24 * i)) for i in range(2)]]
+        layers = [[(S * 0.16, S * (0.28 + 0.22 * i)) for i in range(3)],
+                  [(S * 0.50, S * (0.22 + 0.18 * i)) for i in range(4)],
+                  [(S * 0.84, S * (0.39 + 0.22 * i)) for i in range(2)]]
         phase = (tt % 2.6) / 2.6
         back = phase > 0.5
         f = (phase - 0.5) * 2 if back else phase * 2
+        caption("误差逐层反传 · 更新权重" if back else "前向传播 · 计算预测", S * 0.5, S * 0.09, 24,
+                hx("#ff8d70") if back else blue, 0.92)
         for l in range(2):
             for i, (x0, y0) in enumerate(layers[l]):
                 for j, (x1, y1) in enumerate(layers[l + 1]):
                     w = 1 + 2.5 * ((i * 7 + j * 3 + int(tt / 2.6)) % 4) / 3
-                    line(x0, y0, x1, y1, w, 0.3)
+                    line(x0, y0, x1, y1, w, 0.30, gold if back else blue)
                     if not back and l == int(f * 2 - 1e-9):
                         ff = f * 2 - l
-                        dot(mix(x0, x1, ff), mix(y0, y1, ff), 3.5, 0.95)
+                        dot(mix(x0, x1, ff), mix(y0, y1, ff), 4.2, 0.95, blue)
                     if back and l == 1 - int(f * 2 - 1e-9):
                         ff = 1 - (f * 2 - (1 - l))
-                        dot(mix(x0, x1, ff), mix(y0, y1, ff), 3.5, 0.95, hx("#e8432e"))
-        for l in layers:
+                        dot(mix(x0, x1, ff), mix(y0, y1, ff), 4.5, 0.98, hx("#ff785a"))
+        for li, l in enumerate(layers):
             for x, y in l:
-                dot(x, y, 10, 0.95)
+                dot(x, y, 10, 0.95, gold if li == 1 else col)
+        for cx_, lab in ((S * 0.16, "输入层"), (S * 0.50, "隐藏层"), (S * 0.84, "输出层")):
+            caption(lab, cx_, S * 0.89, 22, col, 0.82)
 
     elif kind == "xor":
         pts = [(0.3, 0.3, 1), (0.7, 0.7, 1), (0.3, 0.7, 0), (0.7, 0.3, 0)]
@@ -816,6 +885,7 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
         n = len(items)
         top, rowh = S * 0.25, min(S * 0.24, S * 0.61 / n)
         x0, wmax = S * 0.34, S * 0.46
+        xr = x0 + wmax * d_["ref"][0] / vmax if d_.get("ref") else None
         for i, (lab, v, disp) in enumerate(items):
             k = float(smooth((tt - 0.2 - 0.5 * i) / 0.7))
             hi = i == n - 1
@@ -825,11 +895,25 @@ def viz_draw(kind: str, ctx: cairo.Context, p: float, tt: float, col, refs: list
             e = ctx.text_extents(lab); ctx.move_to(x0 - 14 - e.x_advance, y + rowh * 0.5); ctx.show_text(lab)
             bw_ = max(3.0, wmax * v / vmax * k)
             ctx.set_source_rgba(*gold if hi else blue, 0.95 if hi else 0.58); ctx.rectangle(x0, y + rowh * 0.18, bw_, rowh * 0.46); ctx.fill()
-            ctx.set_font_size(34 if hi else 28); ctx.set_source_rgba(r, g, b, k)
-            ctx.move_to(x0 + bw_ + 12, y + rowh * 0.53); ctx.show_text(disp)
+            val_size = 34 if hi else 28
+            ctx.set_font_size(val_size)
+            ev = ctx.text_extents(disp)
+            vx = x0 + bw_ + 12
+            # Prevent value label from straddling the vertical reference dashed line
+            if xr is not None and vx - 6 < xr < vx + ev.x_advance + 6:
+                if bw_ >= ev.x_advance + 20:
+                    ctx.set_source_rgba(*hx("#0b1520"), k)
+                    ctx.move_to(x0 + bw_ - ev.x_advance - 10, y + rowh * 0.53)
+                else:
+                    ctx.set_source_rgba(r, g, b, k)
+                    ctx.move_to(xr + 10, y + rowh * 0.53)
+            else:
+                ctx.set_source_rgba(r, g, b, k)
+                ctx.move_to(vx, y + rowh * 0.53)
+            ctx.show_text(disp)
         if d_.get("ref"):
             rv, rl = d_["ref"]
-            xr = x0 + wmax * rv / vmax
+            assert xr is not None
             ctx.set_source_rgba(r, g, b, 0.7); ctx.set_line_width(2); ctx.set_dash([7, 6])
             ctx.move_to(xr, top - 6); ctx.line_to(xr, top + n * rowh + 6); ctx.stroke(); ctx.set_dash([])
             set_font(ctx, SERIF, bold=False); ctx.set_font_size(23)

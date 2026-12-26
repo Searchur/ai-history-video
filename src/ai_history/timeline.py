@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import re
 from functools import lru_cache
 
 import numpy as np
@@ -10,10 +12,31 @@ from scipy.interpolate import PchipInterpolator
 from .config import IMG_DIR
 from .data_loader import GRID, STORY_END, build_curve, date_to_year
 
-# Independent documentary pacing constants (1.2x brisk documentary tempo; decoupled from external audio)
-PACE_SPEED = 1.2
+# Independent documentary pacing constants (default 1.05x comfortable documentary tempo;
+# overridable via AI_HISTORY_PACE env var or CLI --pace)
+PACE_SPEED = float(os.environ.get("AI_HISTORY_PACE", "1.05"))
 _S = 1.0 / PACE_SPEED
 PACING_UNIT = round(0.96 * _S, 4)
+INTRO_DUR = round(2.1 * _S, 3)
+FLASH_MAX = 4
+
+
+def _reading_units(bt: dict) -> float:
+    txt = " ".join(bt.get(k, "") for k in ("title", "desc", "first", "story", "fore") if bt.get(k))
+    cjk = sum(1 for ch in txt if "\u4e00" <= ch <= "\u9fff")
+    ascii_words = len(re.findall(r"[A-Za-z0-9]+", txt))
+    return cjk + 0.6 * ascii_words
+
+
+def _adaptive_duration(bt: dict, *, post: bool) -> float:
+    """Content-aware reading time cushion so information-dense cards stay comfortable to read."""
+    base = float(bt["duration"])
+    units = _reading_units(bt)
+    if post:
+        bonus = min(1.5, max(0.0, (units - 36.0) * 0.055))
+    else:
+        bonus = min(1.0, max(0.0, (units - 42.0) * 0.04))
+    return round(base + bonus, 3)
 
 
 def B(duration: float, date: str, label: str, title: str, desc: str, **kw) -> dict:
@@ -421,13 +444,14 @@ _POST_SPECS = [
 # A single schedule drives the clock, curve, illustration, flash feed and recap.
 # Hold the event date through the reading interval. Only sweep the calendar
 # across the edit, including the last short lead-in before ChatGPT.
-KEYS = [(0.0, 1943.0)]
+KEYS = [(0.0, 1943.0), (INTRO_DUR, 1943.0)]
 BEATS: list[dict] = []
 CUTSCENES: list[dict] = []
 
 
-def _schedule(start: float, beat: dict, cut: dict | None = None) -> float:
-    close = round(start + beat["duration"] * _S, 3)
+def _schedule(start: float, beat: dict, cut: dict | None = None, *, post: bool = False) -> float:
+    dur = _adaptive_duration(beat, post=post)
+    close = round(start + dur * _S, 3)
     at = round(start + .55 * _S, 3)
     beat.update(open=start, at=at, close=close)
     BEATS.append(beat)
@@ -446,18 +470,18 @@ def _schedule(start: float, beat: dict, cut: dict | None = None) -> float:
     return close
 
 
-_t = 0.0
+_t = INTRO_DUR
 for _beat in _PRE_BEATS:
-    _t = _schedule(_t, _beat)
+    _t = _schedule(_t, _beat, post=False)
 
 STOP = (_t, round(_t + 3.85 * _S, 3))
 KEYS.append((STOP[1] - .3, date_to_year("2022-11-29")))
 _t = STOP[1]
 for _duration, _date, _lbl, _title, _desc, _kw, _cs in _POST_SPECS:
-    _t = _schedule(_t, B(_duration, _date, _lbl, _title, _desc, **_kw), _cs)
+    _t = _schedule(_t, B(_duration, _date, _lbl, _title, _desc, **_kw), _cs, post=True)
     if _kw.get("_trigger_wall"):
-        WALL = (_t, round(_t + 1.7 * _S, 3))
-        EXCUSE = (WALL[1], round(WALL[1] + 2 * _S, 3))
+        WALL = (_t, round(_t + 2.5 * _S, 3))
+        EXCUSE = (WALL[1], round(WALL[1] + 2.6 * _S, 3))
         _t = EXCUSE[1]
         KEYS.append((_t, date_to_year(_date)))
 
@@ -634,7 +658,7 @@ FLASH = [
     ("2026-12-17", "《科学》年度突破", "AI对数学研究的影响位列首位", "新闻"),
 ]
 
-FL_LIFE = round(3.0 * _S, 3)
+FL_LIFE = round(3.05 * _S, 3)
 FL_LIFE_FAST = round(3.15 * _S, 3)
 CD_FROM = date_to_year("2017-06-12")
 
@@ -676,9 +700,9 @@ LANDMARKS = [
     (date_to_year("2016-03-15"), "2016", "AlphaGo"), (date_to_year("2017-06-12"), "2017", "Transformer"), (date_to_year("2020-11-30"), "2020", "AlphaFold 2"),
     (date_to_year("2022-11-30"), "2022.11", "ChatGPT"), (date_to_year("2023-03-14"), "2023.03", "GPT-4"), (date_to_year("2024-09-12"), "2024.09", "o1"),
     (date_to_year("2025-01-20"), "2025.01", "DeepSeek-R1"), (date_to_year("2025-07-21"), "2025.07", "奥数金牌线"),
-    (date_to_year("2026-01-28"), "01.28", "AlphaGenome"), (date_to_year("2026-02-16"), "02.16", "人形机器人"),
-    (date_to_year("2026-09-08"), "09.08", "Navier–Stokes"), (date_to_year("2026-11-20"), "11.20", "黎曼猜想"),
-    (date_to_year("2026-12-19"), "12.19", "BSD秩猜想"),
+    (date_to_year("2026-01-28"), "2026.01", "AlphaGenome"), (date_to_year("2026-02-16"), "2026.02", "人形机器人"),
+    (date_to_year("2026-09-08"), "2026.09", "Navier–Stokes"), (date_to_year("2026-11-20"), "2026.11", "黎曼猜想"),
+    (date_to_year("2026-12-19"), "2026.12", "BSD秩猜想"),
 ]
 
 
@@ -701,19 +725,34 @@ def I(t):
 def flashes() -> list[dict]:
     ts = np.linspace(0.0, DURATION + 10.0, max(12000, int(DURATION * 200) + 1))
     ys = np.maximum.accumulate(story_vec(ts))
+    holds = sorted([STOP, WALL, EXCUSE, *[(cs["t0"], cs["t1"]) for cs in CUTSCENES]])
     out = []
-    # Stagger dense bursts, never earlier than the actual curve crossing.
-    last = -1.
+    # Stagger dense bursts, never earlier than the actual curve crossing and never hidden by holds.
+    last = -1.0
     for d, name, txt, tag in FLASH:
         y = date_to_year(d)
         i = int(np.searchsorted(ys, y))
         if i >= len(ts):
             continue
         yyyy = int(d[:4])
-        last = max(last + .19, float(ts[i]))
-        if len(out) >= 6:
-            prior = out[-6]
-            last = max(last, prior["t"] + fl_life(prior["year"]) + .01)
+        last = max(last + 0.22, float(ts[i]))
+        if len(out) >= FLASH_MAX:
+            prior = out[-FLASH_MAX]
+            last = max(last, prior["t"] + fl_life(prior["year"]) + 0.02)
+        # Keep every flash's full 2.0s readability window clear of full-screen interludes/holds.
+        changed = True
+        while changed:
+            changed = False
+            for ha, hb in holds:
+                if last < hb and last + 2.05 > ha:
+                    last = hb + 0.04
+                    changed = True
+            if len(out) >= FLASH_MAX:
+                prior = out[-FLASH_MAX]
+                min_t = prior["t"] + fl_life(prior["year"]) + 0.02
+                if last < min_t:
+                    last = min_t
+                    changed = True
         out.append(
             dict(
                 t=round(last, 3),
@@ -731,7 +770,7 @@ def flash_layout(t: float, hxp: float, hyp: float, y0: float | None = None):
     from .config import smooth
 
     act = sorted([f for f in flashes() if 0 <= t - f["t"] < fl_life(f["year"])], key=lambda f: -f["t"])
-    act = act[:6]
+    act = act[:FLASH_MAX]
     out = []
     y = y0 if y0 is not None else hyp + 128
     for f in act:

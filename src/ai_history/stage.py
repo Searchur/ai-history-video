@@ -173,20 +173,22 @@ def demonstration(ctx, bt, spec, life, a, cream, accent, refs):
         ctx.restore()
         steps = STEPS.get(kind)
         if steps:
+            step_size = 22 if portrait else 28
+            max_sw = width * (0.24 if portrait else 0.28)
             for i, s in enumerate(steps):
                 xx = (i-1)*width*.346
                 k = float(smooth((life - i*.53)/.40))
-                fit(ctx, s, xx, 263, 28, width*.28, accent if k>.5 else cream,
+                fit(ctx, s, xx, 263, step_size, max_sw, accent if k>.5 else cream,
                     a*(.52+.48*k), align="center")
                 if i < 2:
                     px = xx + width*.173
                     ctx.set_line_width(1.6)
                     ctx.set_source_rgba(*accent, .57*a)
-                    span = 10 if portrait else 20
+                    span = 8 if portrait else 20
                     ctx.move_to(px-span, 253)
                     ctx.line_to(px+span, 253)
                     ctx.stroke()
-                    ctx.arc(px-span+2*span*float(smooth((life-.26-i*.53)/.66)), 253, 3.5, 0, math.tau)
+                    ctx.arc(px-span+2*span*float(smooth((life-.26-i*.53)/.66)), 253, 3.0 if portrait else 3.5, 0, math.tau)
                     ctx.set_source_rgba(*accent,a)
                     ctx.fill()
     elif bt.get("readout"):

@@ -15,12 +15,20 @@ from pathlib import Path
 import numpy as np
 
 from ai_history import data_loader as dates
+from ai_history import renderer as rn
 from ai_history import timeline as tl
 from ai_history.assets import OPTIONAL_CHARACTER_SPRITES, audit_assets, ffmpeg_bin, required_all_images
-from ai_history.config import CHAR_DIR, DATA_DIR, IMG_DIR, RenderSpec
+from ai_history.config import CHAR_DIR, DATA_DIR, IMG_DIR, SERIF, RenderSpec
 from ai_history.cutscenes import DIAGRAMS, SCENES
-from ai_history.encoding import concat_segments, mux_optional_audio, video_enc_flags
-from ai_history.fonts import FONT_FILES, REQUIRED_FONT_FILES
+from ai_history.encoding import (
+    concat_segments,
+    mux_optional_audio,
+    video_enc_flags,
+    write_chapters_artifacts,
+    write_srt_subtitles,
+)
+from ai_history.fonts import FONT_FILES, REQUIRED_FONT_FILES, ensure_fonts_loaded, measure_advance
+from ai_history.sfx import synthesize_sfx
 
 
 class CalendarTests(unittest.TestCase):
@@ -233,6 +241,118 @@ class EncodingTests(unittest.TestCase):
             self.assertTrue(all(b["dts"] - a["dts"] == 1000 for a, b in pairwise(packets)))
             self.assertTrue(all(p["duration"] == 1000 for p in packets))
             self.assertEqual((a["start_pts"], a["time_base"], a["duration_ts"]), (0, "1/48000", frames * 1600))
+
+    def test_sfx_and_native_mp4_chapters_and_srt(self):
+        spec = RenderSpec.from_profile("test")
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            chunk = folder / "part.mp4"
+            final = folder / "with_sfx_chapters.mp4"
+            sfx_wav = folder / "sfx.wav"
+            ffmeta = folder / "chapters.ffmeta"
+            chap_txt = folder / "chapters.txt"
+            srt_path = folder / "subs.srt"
+            ffmpeg = [ffmpeg_bin(), "-v", "error", "-f", "lavfi", "-i"]
+            subprocess.run([*ffmpeg, "testsrc2=s=160x90:r=30", "-frames:v", "60",
+                            *video_enc_flags("auto", spec), str(chunk)], check=True)
+            synthesize_sfx(sfx_wav, 2.0, offset=0.0, time_start=0.0)
+            write_chapters_artifacts(tl.DURATION, ffmeta, chap_txt, offset=0.0)
+            write_srt_subtitles(srt_path, offset=0.0)
+            self.assertIn("00:00", chap_txt.read_text(encoding="utf-8"))
+            self.assertIn("00:00:00,100 -->", srt_path.read_text(encoding="utf-8"))
+            mux_optional_audio(chunk, final, 2.0, None, "auto", spec, sfx_wav=sfx_wav, chapters_meta=ffmeta)
+            probe = json.loads(subprocess.check_output([
+                "ffprobe", "-v", "error", "-show_streams", "-show_chapters", "-of", "json", str(final)
+            ]))
+            av_types = [s["codec_type"] for s in probe["streams"] if s["codec_type"] in ("video", "audio")]
+            self.assertEqual(av_types, ["video", "audio"])
+            self.assertGreaterEqual(len(probe["chapters"]), 15)
+
+
+class LayoutAndTypographyTests(unittest.TestCase):
+    def test_no_broken_ellipsis_or_tiny_orphan_wraps(self):
+        for bt in tl.BEATS:
+            for key, count in (("desc", 14), ("first", 16), ("story", 17), ("fore", 18)):
+                txt = bt.get(key)
+                if not txt:
+                    continue
+                for para in txt.splitlines():
+                    lines = rn.wrap(para, count)
+                    for idx, ln in enumerate(lines):
+                        with self.subTest(date=bt["date"], key=key, line=ln):
+                            # Never split ellipsis or em-dash across lines
+                            self.assertFalse(ln.endswith("…") and not ln.endswith("……"))
+                            self.assertFalse(ln.startswith("…") and not ln.startswith("……"))
+                            if idx > 0:
+                                self.assertNotIn(ln[0], "，。、；：」）！？》】”")
+                            if idx < len(lines) - 1:
+                                self.assertNotIn(ln[-1], "「『（《【“")
+                    if len(lines) > 1:
+                        self.assertGreaterEqual(len(lines[-1].strip()), 3, (bt["date"], key, lines))
+
+    def test_no_active_vs_keep_label_overlap(self):
+        import cairo
+
+        ensure_fonts_loaded()
+        spec = RenderSpec(orient="landscape", res="1080p", fps=30, hdr=False)
+        tmp = cairo.ImageSurface(cairo.FORMAT_ARGB32, 10, 10)
+        ctx = cairo.Context(tmp)
+        for bt in tl.BEATS:
+            t = (bt["at"] + bt["close"]) / 2
+            T = tl.story(t)
+            cam = rn.camera(T, 0.0, spec)
+            ts = rn.sample_ts(cam, 1943.0, 420)
+            xs, ys = rn.sx(cam, ts), rn.line_y(cam, ts)
+            x, y = float(rn.sx(cam, min(bt["year"], T))), float(rn.line_y(cam, min(bt["year"], T)))
+            lw = measure_advance(ctx, bt["label"], SERIF, 30, bold=False)
+            cx_l = max(cam["x_left"] + lw * 0.5 + 8, min(x, 1394 - lw * 0.5))
+            nearby = ys[(xs >= cx_l - lw * 0.5 - 6) & (xs <= cx_l + lw * 0.5 + 6)]
+            baseline = max(y, float(nearby.max()) if nearby.size else y) + 50
+            ab = (cx_l - lw * 0.5, baseline - 28.0, cx_l + lw * 0.5, baseline + 6.0)
+            hxp = float(xs[-1])
+            for _prio, _idx, ty, name, bt_close in rn._keep_items():
+                if ty > T - 0.02:
+                    continue
+                if bt_close is not None and t < bt_close + 0.15:
+                    continue
+                kx, ky = float(rn.sx(cam, ty)), float(rn.line_y(cam, ty))
+                if kx < cam["x_left"] + 24 or hxp - kx < 36:
+                    continue
+                kw = measure_advance(ctx, name, SERIF, 24, bold=False)
+                kb = (kx + 10.0, ky + 12.0, kx + 10.0 + kw, ky + 40.0)
+                clr = rn._box_clear_factor(kb, ab, pad_x=14.0, fade_x=34.0, pad_y=8.0, fade_y=18.0)
+                ox = min(ab[2], kb[2]) - max(ab[0], kb[0])
+                oy = min(ab[3], kb[3]) - max(ab[1], kb[1])
+                if ox > 0 and oy > 0:
+                    self.assertLessEqual(clr, 0.05, (bt["date"], bt["label"], name, clr))
+
+    def test_overview_leader_lines_clear_of_text(self):
+        ensure_fonts_loaded()
+        orient = "landscape"
+        spec = RenderSpec(orient=orient, res="1080p", fps=30, hdr=False)
+        cam_f = rn.camera(dates.STORY_END, 1.0, spec)
+        plan = rn._overview_landmark_layout(orient)
+        up_items = []
+        for (ty, dl, name), (kind, dx, dy, wn, wd) in zip(tl.LANDMARKS, plan):
+            if kind != "up":
+                continue
+            x, y = float(rn.sx(cam_f, ty)), float(rn.line_y(cam_f, ty))
+            lx, ly = x + dx, y + dy
+            w_ = max(wn, wd) + 8.0
+            bx = (lx - w_ / 2, ly - 46.0, lx + w_ / 2, ly + 6.0)
+            seg = ((x, y - 6.0), (lx, ly + 8.0))
+            up_items.append((name, bx, seg))
+        closing_box = (340.0, 0.0, 1110.0, 476.0)
+        for i, (n1, b1, s1) in enumerate(up_items):
+            with self.subTest(orient=orient, label_vs_closing=n1):
+                ox = min(b1[2], closing_box[2]) - max(b1[0], closing_box[0])
+                oy = min(b1[3], closing_box[3]) - max(b1[1], closing_box[1])
+                self.assertFalse(ox > 0 and oy > 0)
+            for j, (n2, b2, _s2) in enumerate(up_items):
+                if i == j:
+                    continue
+                with self.subTest(orient=orient, leader=n1, text=n2):
+                    self.assertFalse(rn._seg_hits_box(s1[0], s1[1], b2, margin=2.0))
 
 
 if __name__ == "__main__":

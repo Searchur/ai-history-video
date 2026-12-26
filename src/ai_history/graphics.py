@@ -182,11 +182,29 @@ def photo_surface(name: str, max_w: int = 440, max_h: int = 520, mono: bool = Fa
         im = Image.open(IMG_DIR / name).convert("RGB")
     im.thumbnail((max_w, max_h), Image.LANCZOS)
     A = np.asarray(im, float) / 255.0
+    is_bright_paper = float(A.mean()) > 0.72
     g = A.mean(axis=2, keepdims=True)
     A = g * np.array([1.0, 0.98, 0.93]) if mono else mix(A, g, 0.08)
-    A = 0.08 + 0.86 * A
+    if is_bright_paper:
+        # Tone down stark white PDF title pages into warm archival parchment so they sit gently on dark obsidian
+        A = 0.06 + 0.78 * A
+        A = A * np.array([0.98, 0.94, 0.87])
+        yy, xx = np.mgrid[0 : A.shape[0], 0 : A.shape[1]].astype(float)
+        ex = np.minimum(xx, A.shape[1] - 1 - xx) / max(1.0, A.shape[1] * 0.14)
+        ey = np.minimum(yy, A.shape[0] - 1 - yy) / max(1.0, A.shape[0] * 0.14)
+        edge_v = np.clip(np.minimum(ex, ey), 0.0, 1.0)
+        A *= (0.91 + 0.09 * smooth(edge_v))[..., None]
+    else:
+        A = 0.08 + 0.86 * A
     A = A * np.array([0.8, 0.88, 1.0]) * 0.8 if cold else A * np.array([1.0, 0.985, 0.95])
     h, w = A.shape[:2]
+    # Subtle warm archival hairline frame around the still
+    bw = max(1, round(min(w, h) / 260))
+    border_col = np.array([0.58, 0.68, 0.78]) if cold else np.array([0.78, 0.68, 0.48])
+    A[:bw, :] = mix(A[:bw, :], border_col, 0.55)
+    A[-bw:, :] = mix(A[-bw:, :], border_col, 0.55)
+    A[:, :bw] = mix(A[:, :bw], border_col, 0.55)
+    A[:, -bw:] = mix(A[:, -bw:], border_col, 0.55)
     pad = 40
     rgb = np.zeros((h + 2 * pad, w + 2 * pad, 3))
     sh = np.zeros((h + 2 * pad, w + 2 * pad))

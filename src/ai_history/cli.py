@@ -20,10 +20,16 @@ from .assets import audit_assets, ffmpeg_bin
 from .coldopen import build_cold_open
 from .config import OUTPUT_DIR, PROFILES, RenderSpec, ensure_dirs
 from .data_loader import STORY_END_DATE, STORY_START_YEAR
-from .encoding import concat_segments, mux_optional_audio, resolve_codec, video_enc_flags, video_filter_flags
+from .encoding import (
+    concat_segments,
+    mux_optional_audio,
+    resolve_codec,
+    video_enc_flags,
+    video_filter_flags,
+    write_chapters_artifacts,
+    write_srt_subtitles,
+)
 from .fonts import ensure_fonts_loaded
-from .renderer import frame_bytes, render_cover, render_frame
-from .timeline import BEATS, CUTSCENES, DURATION, EXCUSE, WALL, data, story
 
 _TIMESTAMP_SUFFIX_RE = re.compile(r"_(?:\d{8}_\d{6}|\d{8}|\d{4}-\d{2}-\d{2})$")
 
@@ -52,9 +58,11 @@ def unique_output_path(path: Path) -> Path:
         idx += 1
 
 
-def _render_chunk(args: tuple) -> tuple[Path, int]:
-    n0, n1, path, orient, res, fps, hdr, show_characters, codec = args
+def _render_chunk(args: tuple) -> tuple[int, Path, int]:
+    idx, n0, n1, path, orient, res, fps, hdr, show_characters, codec = args
     ensure_fonts_loaded()
+    from .renderer import frame_bytes
+
     spec = RenderSpec(orient=orient, res=res, fps=fps, hdr=hdr, show_characters=show_characters)
     cmd = [
         ffmpeg_bin(), "-loglevel", "error", "-y",
@@ -71,7 +79,7 @@ def _render_chunk(args: tuple) -> tuple[Path, int]:
     p.wait()
     if p.returncode != 0:
         raise RuntimeError(f"Chunk encode failed ({p.returncode}) for {path}")
-    return Path(path), n1 - n0
+    return idx, Path(path), n1 - n0
 
 
 def _render_chunks(
@@ -89,6 +97,7 @@ def _render_chunks(
     edges = [n_start + round(i * total_frames / n_chunks) for i in range(n_chunks + 1)]
     tasks = [
         (
+            i,
             edges[i],
             edges[i + 1],
             str(chunks_dir / f"part_{i:03d}.mp4"),
@@ -106,23 +115,44 @@ def _render_chunks(
     dr_label = "HDR10 (Rec.2100 PQ 10-bit)" if spec.hdr else "SDR (Rec.709 8-bit)"
     print(
         f"Rendering {total_frames / spec.fps:.2f}s ({total_frames} frames) at "
-        f"{spec.w}x{spec.h}@{spec.fps}fps {dr_label} ({len(tasks)} chunks, {jobs} workers, {enc})..."
+        f"{spec.w}x{spec.h}@{spec.fps}fps {dr_label} ({len(tasks)} chunks, {jobs} workers, {enc})...",
+        flush=True,
     )
+    t_start = time.time()
+    done_results: list[tuple[int, Path, int]] = []
+    done_frames = 0
     if len(tasks) == 1 or jobs <= 1:
-        parts = [_render_chunk(t) for t in tasks]
+        for t_item in tasks:
+            res_item = _render_chunk(t_item)
+            done_results.append(res_item)
+            done_frames += res_item[2]
     else:
         with Pool(min(jobs, len(tasks))) as pool:
-            parts = pool.map(_render_chunk, tasks)
+            for res_item in pool.imap_unordered(_render_chunk, tasks):
+                done_results.append(res_item)
+                done_frames += res_item[2]
+                elapsed = time.time() - t_start
+                pct = 100.0 * done_frames / total_frames
+                eta = elapsed * (total_frames - done_frames) / max(1, done_frames)
+                print(
+                    f"  Progress: {len(done_results)}/{len(tasks)} chunks "
+                    f"({pct:5.1f}%, {elapsed:5.1f}s elapsed, ETA {eta:5.1f}s)",
+                    flush=True,
+                )
+    done_results.sort(key=lambda item: item[0])
+    parts = [(p, cnt) for _, p, cnt in done_results]
     return parts, chunks_dir
 
 
 def cmd_check(strict: bool = False) -> None:
     ensure_fonts_loaded()
+    from .timeline import BEATS, CUTSCENES, DURATION, EXCUSE, PACE_SPEED, WALL, data
+
     d = data()
     audit = audit_assets()
 
     print(
-        f"Timeline: {STORY_START_YEAR} -> {STORY_END_DATE.isoformat()} | "
+        f"Timeline: {STORY_START_YEAR} -> {STORY_END_DATE.isoformat()} | Pace: {PACE_SPEED:.2f}x | "
         f"Milestones: {len(d['rows'])} | Main scenes: {len(BEATS)} | Cutscenes: {len(CUTSCENES)} | Duration: {DURATION:.2f}s"
     )
     print(f"October manuscript catalogue: {WALL[0]:.2f}s -> {EXCUSE[1]:.2f}s")
@@ -155,7 +185,7 @@ def cmd_check(strict: bool = False) -> None:
     for bt in BEATS:
         need = 1.0 + sum(1 for ch in bt["title"] + bt["desc"] if "\u4e00" <= ch <= "\u9fff") / 5
         show = bt["close"] - bt["open"]
-        print(f"{bt['at']:8.2f}s  {bt['date']:>10}  win {show:4.1f}s (read {need:4.1f}s)  {bt['title']}")
+        print(f"{bt['at']:8.2f}s  {bt['date']:>10}  win {show:4.1f}s (core {need:4.1f}s)  {bt['title']}")
     print("-" * 92)
     for cs in CUTSCENES:
         print(f"  [Cutscene] {cs['t0']:7.2f}s -> {cs['t1']:7.2f}s  ({cs['kind']})  {cs['title']}")
@@ -166,6 +196,9 @@ def cmd_check(strict: bool = False) -> None:
 
 def cmd_snap(times: list[float], spec: RenderSpec) -> None:
     ensure_fonts_loaded()
+    from .renderer import render_frame
+    from .timeline import story
+
     d = OUTPUT_DIR / f"snaps_{spec.orient}_{spec.res}"
     d.mkdir(parents=True, exist_ok=True)
     thumbs = []
@@ -200,8 +233,11 @@ def cmd_render(
     spec: RenderSpec,
     codec: str,
     *,
-    audio: Path | None = None,
+    audio: list[Path] | None = None,
     audio_bitrate: str = "320k",
+    sfx: bool = False,
+    chapters: bool = False,
+    srt: bool = False,
     keep_temp: bool = False,
 ) -> Path:
     t0 = time.time()
@@ -210,7 +246,34 @@ def cmd_render(
     parts, chunks_dir = _render_chunks(a, b, jobs, stem_u, spec, codec)
     video = OUTPUT_DIR / f"{stem_u}_video.mp4"
     duration = concat_segments(parts, video, chunks_dir / "concat.txt", codec, spec)
-    mux_optional_audio(video, final, duration, audio, codec, spec, audio_bitrate=audio_bitrate)
+
+    sfx_wav = None
+    if sfx:
+        from .sfx import synthesize_sfx
+
+        sfx_wav = synthesize_sfx(chunks_dir / "sfx.wav", duration, offset=0.0, time_start=a)
+
+    meta_path = None
+    if chapters and a <= 0.01:
+        chap_txt = unique_output_path(OUTPUT_DIR / f"chapters_{stem_u}.txt")
+        meta_path = write_chapters_artifacts(duration, chunks_dir / "chapters.ffmeta", chap_txt, offset=0.0)
+        print(f"Chapters: {chap_txt}")
+    if srt and a <= 0.01:
+        srt_path = unique_output_path(OUTPUT_DIR / f"{stem_u}.srt")
+        write_srt_subtitles(srt_path, offset=0.0)
+        print(f"Subtitles: {srt_path}")
+
+    mux_optional_audio(
+        video,
+        final,
+        duration,
+        audio,
+        codec,
+        spec,
+        audio_bitrate=audio_bitrate,
+        sfx_wav=sfx_wav,
+        chapters_meta=meta_path,
+    )
     if not keep_temp:
         shutil.rmtree(chunks_dir, ignore_errors=True)
         try:
@@ -227,14 +290,19 @@ def cmd_assemble(
     spec: RenderSpec,
     codec: str,
     *,
-    audio: Path | None = None,
+    audio: list[Path] | None = None,
     audio_bitrate: str = "320k",
+    sfx: bool = False,
+    srt: bool = False,
     cold_open: bool = False,
     keep_temp: bool = False,
 ) -> Path:
-    """Full end-to-end assembly: cover (always saved to output/) + optional cold open + body -> non-overwriting MP4."""
+    """Full end-to-end assembly: cover + chapters + optional cold open/SFX/SRT -> non-overwriting MP4."""
     t0 = time.time()
     ensure_fonts_loaded()
+    from .renderer import render_cover
+    from .timeline import DURATION
+
     final_mp4 = unique_output_path(OUTPUT_DIR / f"{stem}.mp4")
     stem_u = final_mp4.stem
 
@@ -253,11 +321,13 @@ def cmd_assemble(
             codec,
             audio=audio,
             audio_bitrate=audio_bitrate,
+            sfx=sfx,
+            chapters=True,
+            srt=srt,
             keep_temp=keep_temp,
         )
 
-    # The optional cover precedes the entire first card.
-    body_start = 0.
+    body_start = 0.0
     parts, chunks_dir = _render_chunks(body_start, DURATION, jobs, stem_u, spec, codec)
     cold_mp4 = chunks_dir / "coldopen.mp4"
     _, cold_len = build_cold_open(cover_path, spec, cold_mp4, codec=codec)
@@ -265,7 +335,32 @@ def cmd_assemble(
     joined_video = OUTPUT_DIR / f"{stem_u}_video.mp4"
     intro = (cold_mp4, round(cold_len * spec.fps))
     total_dur = concat_segments([intro, *parts], joined_video, chunks_dir / "concat.txt", codec, spec)
-    mux_optional_audio(joined_video, final_mp4, total_dur, audio, codec, spec, audio_bitrate=audio_bitrate)
+
+    sfx_wav = None
+    if sfx:
+        from .sfx import synthesize_sfx
+
+        sfx_wav = synthesize_sfx(chunks_dir / "sfx.wav", total_dur, offset=cold_len, time_start=0.0)
+
+    chap_txt = unique_output_path(OUTPUT_DIR / f"chapters_{stem_u}.txt")
+    meta_path = write_chapters_artifacts(total_dur, chunks_dir / "chapters.ffmeta", chap_txt, offset=cold_len)
+    print(f"Chapters: {chap_txt}")
+    if srt:
+        srt_path = unique_output_path(OUTPUT_DIR / f"{stem_u}.srt")
+        write_srt_subtitles(srt_path, offset=cold_len)
+        print(f"Subtitles: {srt_path}")
+
+    mux_optional_audio(
+        joined_video,
+        final_mp4,
+        total_dur,
+        audio,
+        codec,
+        spec,
+        audio_bitrate=audio_bitrate,
+        sfx_wav=sfx_wav,
+        chapters_meta=meta_path,
+    )
 
     if not keep_temp:
         shutil.rmtree(chunks_dir, ignore_errors=True)
@@ -275,7 +370,12 @@ def cmd_assemble(
             pass
 
     dr_label = "HDR10" if spec.hdr else "SDR"
-    audio_desc = f"with audio: {audio.name} ({audio_bitrate} AAC)" if audio else "silent - ready for any music"
+    audio_parts = []
+    if audio:
+        audio_parts.append("+".join(p.name for p in audio))
+    if sfx:
+        audio_parts.append("SFX")
+    audio_desc = f"with {' + '.join(audio_parts)} ({audio_bitrate} AAC)" if audio_parts else "silent - ready for any music"
     print(
         f"Final video: {final_mp4} "
         f"({spec.w}x{spec.h}@{spec.fps}fps {dr_label}, {total_dur:.2f}s, {audio_desc}) "
@@ -284,10 +384,31 @@ def cmd_assemble(
     return final_mp4
 
 
+def _preparse_pace(argv: list[str]) -> None:
+    """Apply `--pace <float>` into AI_HISTORY_PACE before importing `timeline` (propagates to workers)."""
+    for i, tok in enumerate(argv):
+        if tok == "--pace" and i + 1 < len(argv):
+            val = float(argv[i + 1])
+            if val <= 0:
+                raise SystemExit("--pace must be positive")
+            os.environ["AI_HISTORY_PACE"] = str(val)
+            return
+        if tok.startswith("--pace="):
+            val = float(tok.split("=", 1)[1])
+            if val <= 0:
+                raise SystemExit("--pace must be positive")
+            os.environ["AI_HISTORY_PACE"] = str(val)
+            return
+
+
 def main() -> None:
     # Redirected Windows terminals may default to GBK, which lacks e.g. ő.
     if hasattr(sys.stdout, "reconfigure") and not sys.stdout.isatty():
         sys.stdout.reconfigure(encoding="utf-8")
+    _preparse_pace(sys.argv[1:])
+    from .renderer import render_cover
+    from .timeline import DURATION
+
     ensure_dirs()
     ap = argparse.ArgumentParser(
         prog="ai-history",
@@ -302,6 +423,12 @@ def main() -> None:
     ap.add_argument("--orient", choices=["landscape", "portrait"], default="landscape")
     ap.add_argument("--res", choices=["4k", "1080p", "720p"], default=None, help="Override profile resolution")
     ap.add_argument("--fps", type=int, default=None, help="Override profile frame rate (e.g. 60 or 30)")
+    ap.add_argument(
+        "--pace",
+        type=float,
+        default=None,
+        help="Playback tempo multiplier (default 1.05 documentary pace; e.g. 1.2 brisk or 0.95 relaxed)",
+    )
     dr_grp = ap.add_mutually_exclusive_group()
     dr_grp.add_argument("--hdr", dest="hdr", action="store_true", default=None, help="Force HDR10 (Rec.2100 PQ 10-bit)")
     dr_grp.add_argument("--sdr", dest="hdr", action="store_false", help="Force SDR (Rec.709 8-bit)")
@@ -320,7 +447,7 @@ def main() -> None:
     default_jobs = max(2, min(12, (os.cpu_count() or 8) - 2))
     codec_choices = ["auto", "x265", "x264", "nvenc", "hevc_nvenc", "h264_nvenc"]
 
-    p_ren = sub.add_parser("render", help="Render a time range to dated MP4 (silent by default, or add --audio)")
+    p_ren = sub.add_parser("render", help="Render a time range to dated MP4 (silent by default, or add --audio/--sfx)")
     p_ren.add_argument("a", type=float, nargs="?", default=0.0)
     p_ren.add_argument("b", type=float, nargs="?", default=DURATION)
     p_ren.add_argument("--jobs", type=int, default=default_jobs)
@@ -328,16 +455,20 @@ def main() -> None:
     p_ren.add_argument("--date", default=None, help="Override timestamp suffix (default: local YYYYMMDD_HHMMSS)")
     p_ren.add_argument("--no-date", action="store_true", help="Do not append date suffix to output filename")
     p_ren.add_argument("--codec", choices=codec_choices, default="auto")
-    p_ren.add_argument("--audio", type=Path, default=None, help="Optional music file (mp3/wav/m4a/flac/ogg) to mix in")
+    p_ren.add_argument("--audio", type=Path, nargs="+", default=None, help="Optional music file(s) or directory to crossfade and mix in")
+    p_ren.add_argument("--sfx", action="store_true", help="Synthesize and mix offline procedural documentary SFX")
+    p_ren.add_argument("--srt", action="store_true", help="Export synced Chinese SRT subtitles alongside the MP4")
     p_ren.add_argument("--keep-temp", action="store_true", help="Keep intermediate chunk files in output/chunks/")
 
-    p_asm = sub.add_parser("assemble", help="Full pipeline: render complete dated final MP4 (starts directly from 1943)")
+    p_asm = sub.add_parser("assemble", help="Full pipeline: render complete dated final MP4 with cover & chapters")
     p_asm.add_argument("--jobs", type=int, default=default_jobs)
     p_asm.add_argument("--name", default=None, help="Output base name (timestamp `_YYYYMMDD_HHMMSS` is appended automatically)")
     p_asm.add_argument("--date", default=None, help="Override timestamp suffix (default: local YYYYMMDD_HHMMSS)")
     p_asm.add_argument("--no-date", action="store_true", help="Do not append date suffix to output filename")
     p_asm.add_argument("--codec", choices=codec_choices, default="auto")
-    p_asm.add_argument("--audio", type=Path, default=None, help="Optional music file (mp3/wav/m4a/flac/ogg) to mix in")
+    p_asm.add_argument("--audio", type=Path, nargs="+", default=None, help="Optional music file(s) or directory to crossfade and mix in")
+    p_asm.add_argument("--sfx", action="store_true", help="Synthesize and mix offline procedural documentary SFX")
+    p_asm.add_argument("--srt", action="store_true", help="Export synced Chinese SRT subtitles alongside the MP4")
     p_asm.add_argument("--coldopen", action="store_true", help="Prepend the optional 3s cover intro clip (disabled by default)")
     p_asm.add_argument("--no-coldopen", action="store_true", help=argparse.SUPPRESS)
     p_asm.add_argument("--keep-temp", action="store_true", help="Keep intermediate chunk files in output/chunks/")
@@ -380,6 +511,8 @@ def main() -> None:
             args.codec,
             audio=args.audio,
             audio_bitrate=audio_bitrate,
+            sfx=args.sfx,
+            srt=args.srt,
             keep_temp=args.keep_temp,
         )
     elif args.cmd == "assemble":
@@ -392,6 +525,8 @@ def main() -> None:
             args.codec,
             audio=args.audio,
             audio_bitrate=audio_bitrate,
+            sfx=args.sfx,
+            srt=args.srt,
             cold_open=bool(args.coldopen and not args.no_coldopen),
             keep_temp=args.keep_temp,
         )

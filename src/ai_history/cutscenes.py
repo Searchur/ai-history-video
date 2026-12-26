@@ -87,16 +87,29 @@ def actor(c, u, spec, scene, accent):
     if surf is None:
         return
     zoom = (1.0 + 0.05 * (1 - u)) * h / surf.get_height()
-    x = (382 if reverse else 332) - 210 * (1 - ramp(u, 0, 0.24)) + 34 * u
+    x = (352 if reverse else 328) - 210 * (1 - ramp(u, 0, 0.24)) + 30 * u
     y = (112 if reverse else 60) + 16 * math.cos(u * TAU)
     c.save()
-    # Cut at the apex of the reveal. The tinted foreground goes fully opaque
-    # over the two eye lines before the lens opens on the second shot.
-    c.translate(x, y)
-    c.scale(zoom * (1 if reverse else direction), zoom)
-    c.set_source_surface(surf, -surf.get_width() / 2, 0)
-    c.get_source().set_filter(cairo.FILTER_BILINEAR)
-    c.paint()
+    if spec.orient == "landscape":
+        # Soft horizontal fade keeps wide outstretched wings clear of the right-hand diagram zone
+        c.push_group()
+        c.translate(x, y)
+        c.scale(zoom * (1 if reverse else direction), zoom)
+        c.set_source_surface(surf, -surf.get_width() / 2, 0)
+        c.get_source().set_filter(cairo.FILTER_BILINEAR)
+        c.paint()
+        grp = c.pop_group()
+        fade_mask = cairo.LinearGradient(710, 0, 815, 0)
+        fade_mask.add_color_stop_rgba(0.0, 1, 1, 1, 1.0)
+        fade_mask.add_color_stop_rgba(1.0, 1, 1, 1, 0.0)
+        c.set_source(grp)
+        c.mask(fade_mask)
+    else:
+        c.translate(x, y)
+        c.scale(zoom * (1 if reverse else direction), zoom)
+        c.set_source_surface(surf, -surf.get_width() / 2, 0)
+        c.get_source().set_filter(cairo.FILTER_BILINEAR)
+        c.paint()
     c.restore()
     if 0.48 < u < 0.66:
         mid = (u - .57) / .09

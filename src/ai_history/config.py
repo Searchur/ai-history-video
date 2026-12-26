@@ -126,7 +126,7 @@ class RenderSpec:
             y_top_ov=0.43,
             y_base_ov=0.72,
             clock_y=141,
-            closing=(60, 238, 58),
+            closing=(60, 206, 52),
         )
 
 
